@@ -1774,6 +1774,19 @@ DROP TRIGGER IF EXISTS trg_bounty_scopes_upd ON bounty_scopes;
 CREATE TRIGGER trg_bounty_scopes_upd BEFORE UPDATE ON bounty_scopes
     FOR EACH ROW EXECUTE FUNCTION set_updated_at();
 
+-- One pentest task per bounty program. Rows are created by the automatic
+-- launcher after sync as well as by manual "launch task" actions, so both
+-- paths share the same dedupe key. Deleting the task frees the program again.
+CREATE TABLE IF NOT EXISTS bounty_program_tasks (
+    id              BIGSERIAL PRIMARY KEY,
+    program_id      BIGINT NOT NULL UNIQUE REFERENCES bounty_programs(id) ON DELETE CASCADE,
+    task_id         BIGINT NOT NULL UNIQUE REFERENCES tasks(id) ON DELETE CASCADE,
+    program_version INTEGER NOT NULL CHECK (program_version >= 1),
+    mode            TEXT NOT NULL DEFAULT 'auto' CHECK (mode IN ('auto','manual')),
+    created_at      TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_bounty_program_tasks_task ON bounty_program_tasks(task_id);
+
 -- Keep historical review tables available when restoring backups.
 CREATE TABLE IF NOT EXISTS bounty_program_changes (
     id         BIGSERIAL PRIMARY KEY,

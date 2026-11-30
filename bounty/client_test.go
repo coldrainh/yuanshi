@@ -131,7 +131,7 @@ func TestIntigritiCatalogReadsOfficialRangesAndRules(t *testing.T) {
 	p := item.Program
 	if p.ExternalID != "p-one" || p.PayoutMin == nil || *p.PayoutMin != 125.5 || p.PayoutMax == nil || *p.PayoutMax != 1000 ||
 		p.PayoutCurrency != "EUR" || p.Status != "paused" || p.SourceStatus != "Suspended" || p.Visibility != "private" ||
-		p.Participation != "invitation" || p.SubmissionStatus != "" || p.PolicyText != "Use the current program rules." ||
+		p.Participation != "invitation" || p.SubmissionStatus != "paused" || p.PolicyText != "Use the current program rules." ||
 		p.URL != "https://acorn.example/research" || p.PlatformUpdatedAt == nil || p.PlatformUpdatedAt.Unix() != 1770001000 {
 		t.Fatalf("program metadata: %+v", p)
 	}
@@ -177,7 +177,7 @@ func TestBugcrowdCatalogRewardsAndPermission(t *testing.T) {
 	item := batch.Programs[0]
 	p := item.Program
 	if p.PayoutMin == nil || *p.PayoutMin != 10 || p.PayoutMax == nil || *p.PayoutMax != 567.89 || p.PayoutCurrency != "" ||
-		p.Status != "active" || p.SourceStatus != "in_progress" || p.Kind != "bounty" || p.SubmissionStatus != "" || p.PlatformUpdatedAt == nil ||
+		p.Status != "active" || p.SourceStatus != "in_progress" || p.Kind != "bounty" || p.SubmissionStatus != "accepting" || p.PlatformUpdatedAt == nil ||
 		!strings.Contains(p.PolicyText, "Read the full engagement brief.") {
 		t.Fatalf("program metadata: %+v", p)
 	}

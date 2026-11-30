@@ -50,6 +50,7 @@ type Server struct {
 	lastCPUAt  time.Time
 
 	bountySyncMu sync.Mutex
+	bountyTaskMu sync.Mutex
 
 	skillDir  string // root directory for skill subdirectories
 	jwtKey    []byte // HS256 signing key loaded from / generated into dataDir/jwt.key
@@ -1111,6 +1112,9 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/bounty/programs", s.listBountyPrograms)
 	mux.HandleFunc("GET /api/bounty/programs/{id}", s.getBountyProgram)
 	mux.HandleFunc("POST /api/bounty/programs/{id}/launch-task", s.launchBountyTask)
+	mux.HandleFunc("GET /api/bounty/auto-task", s.getBountyAutoTask)
+	mux.HandleFunc("PUT /api/bounty/auto-task", s.putBountyAutoTask)
+	mux.HandleFunc("POST /api/bounty/auto-task/run", s.runBountyAutoTask)
 	mux.HandleFunc("POST /api/bounty/sync", s.syncBounty)
 	mux.HandleFunc("POST /api/sync/scopesentry/datasource", s.syncSSDatasource)
 	mux.HandleFunc("GET /api/sync/scopesentry/projects", s.syncSSProjects)

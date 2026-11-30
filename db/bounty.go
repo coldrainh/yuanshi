@@ -155,6 +155,7 @@ type BountyProgram struct {
 	ScopeOut          int        `json:"scope_out"`
 	ScopeUnknown      int        `json:"scope_unknown"`
 	ScopeNoBounty     int        `json:"scope_no_bounty"`
+	TaskID            *int64     `json:"task_id"` // set when a task was already launched for this program
 }
 
 type BountyScope struct {
@@ -196,6 +197,8 @@ const bountyScopeSummary = ` LEFT JOIN LATERAL (
 	FROM bounty_scopes WHERE program_id=p.id
 ) scopes ON true`
 const bountyProgramSummaryCols = `,scopes.ins,scopes.outs,scopes.unknowns,scopes.unpaid`
+const bountyTaskJoin = ` LEFT JOIN bounty_program_tasks bt ON bt.program_id=p.id`
+const bountyProgramTaskCol = `,bt.task_id`
 
 func scanBountyProgram(row bountyScanner, summary bool) (BountyProgram, error) {
 	var p BountyProgram
@@ -204,7 +207,7 @@ func scanBountyProgram(row bountyScanner, summary bool) (BountyProgram, error) {
 		&p.PolicyText, &p.Version, &p.ContentHash, &p.SyncStatus, &p.SyncError, &p.LastSyncedAt,
 		&p.PlatformUpdatedAt, &p.CreatedAt, &p.UpdatedAt}
 	if summary {
-		fields = append(fields, &p.ScopeIn, &p.ScopeOut, &p.ScopeUnknown, &p.ScopeNoBounty)
+		fields = append(fields, &p.ScopeIn, &p.ScopeOut, &p.ScopeUnknown, &p.ScopeNoBounty, &p.TaskID)
 	}
 	err := row.Scan(fields...)
 	return p, err
@@ -255,7 +258,7 @@ func (d *DB) ListBountyPrograms(ctx context.Context, f BountyProgramFilter) ([]B
 	if err != nil {
 		return nil, counts, err
 	}
-	rows, err := d.QueryContext(ctx, `SELECT `+bountyProgramCols+bountyProgramSummaryCols+bountyCatalogFrom+bountyScopeSummary+where+" ORDER BY "+order, args...)
+	rows, err := d.QueryContext(ctx, `SELECT `+bountyProgramCols+bountyProgramSummaryCols+bountyProgramTaskCol+bountyCatalogFrom+bountyScopeSummary+bountyTaskJoin+where+" ORDER BY "+order, args...)
 	if err != nil {
 		return nil, counts, err
 	}
@@ -299,7 +302,7 @@ func (d *DB) BountyProgramDetail(ctx context.Context, id int64) (BountyProgramDe
 	}
 	defer tx.Rollback()
 	detail.BountyProgram, err = scanBountyProgram(tx.QueryRowContext(ctx,
-		`SELECT `+bountyProgramCols+bountyProgramSummaryCols+bountyCatalogFrom+bountyScopeSummary+` WHERE p.id=$1`, id), true)
+		`SELECT `+bountyProgramCols+bountyProgramSummaryCols+bountyProgramTaskCol+bountyCatalogFrom+bountyScopeSummary+bountyTaskJoin+` WHERE p.id=$1`, id), true)
 	if err != nil {
 		return detail, err
 	}

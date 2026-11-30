@@ -224,3 +224,89 @@ func TestBountyScopeNormalizationRetainsUnknown(t *testing.T) {
 		t.Fatalf("inconsistent scope input: %+v (%v)", after, err)
 	}
 }
+
+func TestBountyAutoTaskCandidatesAndTaskLinks(t *testing.T) {
+	d, ctx := openBountyTestDB(t), t.Context()
+	if _, err := d.SaveBountyProvider(ctx, "hackerone", "fixture", "test-secret-3c17"); err != nil {
+		t.Fatal(err)
+	}
+	program := func(external, status, submission, kind string, scopes ...BountyScope) BountySnapshot {
+		return BountySnapshot{Program: BountyProgram{ExternalID: external, Name: "Program " + external, Status: status,
+			SubmissionStatus: submission, Participation: "open", Kind: kind, SourceStatus: "public_mode"}, Scopes: scopes}
+	}
+	batch := BountyBatch{Complete: true, Connection: BountyConnection{State: "connected"}, Programs: []BountySnapshot{
+		program("eligible", "active", "accepting", "bounty", BountyScope{Item: "app.eligible.example", Stance: "in"}),
+		program("unknown-submission", "active", "", "bounty", BountyScope{Item: "app.unknown.example", Stance: "in"}),
+		program("no-scope", "active", "accepting", "bounty", BountyScope{Item: "legacy.example", Stance: "out"}),
+		program("ended", "ended", "accepting", "bounty", BountyScope{Item: "app.ended.example", Stance: "in"}),
+		program("vdp", "active", "accepting", "vdp", BountyScope{Item: "app.vdp.example", Stance: "in"}),
+	}}
+	applyBountyTestBatch(t, d, "hackerone", batch)
+
+	if count, err := d.CountBountyAutoTaskCandidates(ctx); err != nil || count != 2 {
+		t.Fatalf("candidate count: count=%d err=%v", count, err)
+	}
+	candidates, err := d.ListBountyAutoTaskCandidates(ctx, 10)
+	if err != nil || len(candidates) != 2 {
+		t.Fatalf("candidates: %+v err=%v", candidates, err)
+	}
+	var eligible BountyAutoTaskCandidate
+	for _, candidate := range candidates {
+		if candidate.ExternalID == "eligible" {
+			eligible = candidate
+		}
+	}
+	if eligible.ProgramID == 0 || eligible.ScopeIn != 1 || eligible.Version != 1 {
+		t.Fatalf("eligible candidate: %+v", eligible)
+	}
+	programID := eligible.ProgramID
+
+	rows, _, err := d.ListBountyPrograms(ctx, BountyProgramFilter{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, row := range rows {
+		if row.ID == programID && row.TaskID != nil {
+			t.Fatalf("unlaunched program reported task %v", *row.TaskID)
+		}
+	}
+
+	task, err := d.CreateTaskWithOptions("auto task fixture", "fixture goal", TaskCreateOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	recorded, err := d.RecordBountyProgramTask(ctx, programID, task.ID, eligible.Version, "auto")
+	if err != nil || !recorded {
+		t.Fatalf("record link: recorded=%t err=%v", recorded, err)
+	}
+	if again, err := d.RecordBountyProgramTask(ctx, programID, task.ID, 1, "manual"); err != nil || again {
+		t.Fatalf("duplicate link: recorded=%t err=%v", again, err)
+	}
+	if linked, err := d.BountyProgramTask(ctx, programID); err != nil || linked != task.ID {
+		t.Fatalf("linked task: task=%d err=%v", linked, err)
+	}
+	if count, err := d.CountBountyAutoTaskCandidates(ctx); err != nil || count != 1 {
+		t.Fatalf("linked program left candidates: count=%d err=%v", count, err)
+	}
+	if count, err := d.CountBountyProgramTasks(ctx); err != nil || count != 1 {
+		t.Fatalf("linked task count: count=%d err=%v", count, err)
+	}
+	detail, err := d.BountyProgramDetail(ctx, programID)
+	if err != nil || detail.TaskID == nil || *detail.TaskID != task.ID {
+		t.Fatalf("detail task link: %+v err=%v", detail.TaskID, err)
+	}
+
+	cfg, err := d.BountyAutoTaskConfig(ctx)
+	if err != nil || cfg.Enabled || cfg.MaxPerRun != DefaultBountyAutoTaskMaxPerRun || cfg.WorkerCount != 0 || cfg.LLMProfileID != nil {
+		t.Fatalf("default config: %+v err=%v", cfg, err)
+	}
+	zero := int64(0)
+	saved, err := d.SaveBountyAutoTaskConfig(ctx, BountyAutoTaskConfig{Enabled: true, WorkerCount: -2, LLMProfileID: &zero, MaxPerRun: 999})
+	if err != nil || !saved.Enabled || saved.WorkerCount != 0 || saved.LLMProfileID != nil || saved.MaxPerRun != MaxBountyAutoTaskMaxPerRun {
+		t.Fatalf("normalized config: %+v err=%v", saved, err)
+	}
+	reread, err := d.BountyAutoTaskConfig(ctx)
+	if err != nil || reread != saved {
+		t.Fatalf("config roundtrip: %+v err=%v", reread, err)
+	}
+}

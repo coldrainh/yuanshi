@@ -5,6 +5,8 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+
+	"github.com/Autumn-27/artex/db"
 )
 
 func TestBountyRoutesRequireAuthentication(t *testing.T) {
@@ -22,6 +24,9 @@ func TestBountyRoutesRequireAuthentication(t *testing.T) {
 		{http.MethodGet, "/api/bounty/programs"},
 		{http.MethodGet, "/api/bounty/programs/1"},
 		{http.MethodPost, "/api/bounty/programs/1/launch-task"},
+		{http.MethodGet, "/api/bounty/auto-task"},
+		{http.MethodPut, "/api/bounty/auto-task"},
+		{http.MethodPost, "/api/bounty/auto-task/run"},
 		{http.MethodPost, "/api/bounty/sync"},
 	} {
 		t.Run(route.method+route.path, func(t *testing.T) {
@@ -38,5 +43,33 @@ func TestBountyRoutesRequireAuthentication(t *testing.T) {
 				t.Fatalf("registered route without storage: %d %s", w.Code, w.Body.String())
 			}
 		})
+	}
+}
+
+func TestBuildBountyTaskRequestImportsScopes(t *testing.T) {
+	noReward := false
+	detail := db.BountyProgramDetail{
+		BountyProgram: db.BountyProgram{Name: "Harbor Cloud", Provider: "hackerone", ExternalID: "harbor",
+			URL: "https://hackerone.example/harbor", PolicyText: "No automated scanning."},
+		Scopes: []db.BountyScope{
+			{Item: "app.harbor.example", AssetType: "URL", Stance: "in", BountyEligible: &noReward},
+			{Item: "10.20.30.0/24", AssetType: "CIDR", Stance: "out"},
+			{Item: "Legacy iOS app", AssetType: "Mobile", Stance: "out"},
+		},
+	}
+	req := buildBountyTaskRequest(detail, bountyTaskOverrides{WorkerCount: 4})
+	if req.Name != "[Bounty] Harbor Cloud" || req.WorkerCount != 4 {
+		t.Fatalf("identity: %+v", req)
+	}
+	if !strings.Contains(req.Description, "app.harbor.example [URL] (不计赏金)") ||
+		!strings.Contains(req.Description, "项目链接：https://hackerone.example/harbor") {
+		t.Fatalf("description: %q", req.Description)
+	}
+	if len(req.InterceptRules) != 1 || req.InterceptRules[0].Kind != "cidr" || req.InterceptRules[0].Action != "block" {
+		t.Fatalf("intercept rules: %+v", req.InterceptRules)
+	}
+	if !strings.Contains(req.Remark, "非网络排除资产（请勿测试）：Legacy iOS app") ||
+		!strings.Contains(req.Remark, "项目规则摘要：\nNo automated scanning.") {
+		t.Fatalf("remark: %q", req.Remark)
 	}
 }

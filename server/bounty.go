@@ -1,11 +1,13 @@
 package server
 
 import (
+	"context"
 	"database/sql"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
+	"log"
 	"net"
 	"net/http"
 	"strconv"
@@ -211,7 +213,20 @@ func (s *Server) syncBounty(w http.ResponseWriter, r *http.Request) {
 		writeProductError(w, http.StatusBadRequest, "bounty_not_configured", "Configure a bounty platform first.", nil)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"providers": summaries})
+	response := map[string]any{"providers": summaries}
+	if cfg, err := pg.BountyAutoTaskConfig(r.Context()); err != nil {
+		log.Printf("[bounty] auto task config unavailable after sync: %v", err)
+	} else if cfg.Enabled {
+		s.bountyTaskMu.Lock()
+		auto, err := s.runBountyAutoTasks(r.Context(), pg, cfg)
+		s.bountyTaskMu.Unlock()
+		if err != nil {
+			log.Printf("[bounty] auto task run after sync failed: %v", err)
+			auto = bountyAutoTaskRun{Enabled: true, Tasks: []bountyAutoTaskCreated{}, Errors: []string{err.Error()}}
+		}
+		response["auto_task"] = auto
+	}
+	writeJSON(w, http.StatusOK, response)
 }
 
 func (s *Server) listBountyPrograms(w http.ResponseWriter, r *http.Request) {
@@ -285,33 +300,20 @@ func bountyScopeToBlockRule(scope db.BountyScope) (taskInterceptRuleReq, bool) {
 	return taskInterceptRuleReq{}, false
 }
 
-func (s *Server) launchBountyTask(w http.ResponseWriter, r *http.Request) {
-	pg := s.bountyDB(w)
-	if pg == nil {
-		return
-	}
-	id, ok := bountyIDParam(w, r)
-	if !ok {
-		return
-	}
-	var body struct {
-		Name          string  `json:"name"`
-		Description   string  `json:"description"`
-		Goal          string  `json:"goal"`
-		LLMProfileID  *int64  `json:"llm_profile_id"`
-		LLMProfileIDs []int64 `json:"llm_profile_ids"`
-		WorkerCount   int     `json:"worker_count"`
-		Remark        string  `json:"remark"`
-	}
-	if !readBountyJSON(w, r, &body, true) {
-		return
-	}
-	detail, err := pg.BountyProgramDetail(r.Context(), id)
-	if err != nil {
-		writeBountyError(w, err)
-		return
-	}
+type bountyTaskOverrides struct {
+	Name          string
+	Description   string
+	Goal          string
+	Remark        string
+	LLMProfileID  *int64
+	LLMProfileIDs []int64
+	WorkerCount   int
+}
 
+// buildBountyTaskRequest turns a program's scopes into a task request: in-scope
+// assets become the task brief, out-of-scope network assets become intercept
+// block rules, and the remaining exclusions plus the policy go into the remark.
+func buildBountyTaskRequest(detail db.BountyProgramDetail, o bountyTaskOverrides) createTaskReq {
 	var inItems []string
 	var rules []taskInterceptRuleReq
 	var nonNetworkOut []string
@@ -335,11 +337,11 @@ func (s *Server) launchBountyTask(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	name := strings.TrimSpace(body.Name)
+	name := strings.TrimSpace(o.Name)
 	if name == "" {
 		name = fmt.Sprintf("[Bounty] %s", detail.Name)
 	}
-	desc := strings.TrimSpace(body.Description)
+	desc := strings.TrimSpace(o.Description)
 	if desc == "" {
 		var b strings.Builder
 		fmt.Fprintf(&b, "赏金项目：%s（平台：%s，ID：%s）\n", detail.Name, detail.Provider, detail.ExternalID)
@@ -356,13 +358,13 @@ func (s *Server) launchBountyTask(w http.ResponseWriter, r *http.Request) {
 		}
 		desc = strings.TrimSpace(b.String())
 	}
-	goal := strings.TrimSpace(body.Goal)
+	goal := strings.TrimSpace(o.Goal)
 	if goal == "" {
 		goal = "围绕赏金项目授权范围开展漏洞挖掘与安全测试，严格遵守排除范围与平台规则。"
 	}
 
 	var remarkParts []string
-	if rmk := strings.TrimSpace(body.Remark); rmk != "" {
+	if rmk := strings.TrimSpace(o.Remark); rmk != "" {
 		remarkParts = append(remarkParts, rmk)
 	}
 	if len(nonNetworkOut) > 0 {
@@ -371,21 +373,237 @@ func (s *Server) launchBountyTask(w http.ResponseWriter, r *http.Request) {
 	if pol := strings.TrimSpace(detail.PolicyText); pol != "" {
 		remarkParts = append(remarkParts, "项目规则摘要：\n"+pol)
 	}
-	remark := truncateRunes(strings.Join(remarkParts, "\n\n"), 2000)
 
-	task, taskErr := s.createTaskFromRequest(createTaskReq{
+	return createTaskReq{
 		Name:           name,
 		Description:    desc,
 		Goal:           goal,
-		LLMProfileID:   body.LLMProfileID,
-		LLMProfileIDs:  body.LLMProfileIDs,
-		WorkerCount:    body.WorkerCount,
-		Remark:         remark,
+		LLMProfileID:   o.LLMProfileID,
+		LLMProfileIDs:  o.LLMProfileIDs,
+		WorkerCount:    o.WorkerCount,
+		Remark:         truncateRunes(strings.Join(remarkParts, "\n\n"), 2000),
 		InterceptRules: rules,
-	})
+	}
+}
+
+func (s *Server) recordBountyProgramTask(ctx context.Context, pg *db.DB, programID int64, task *Task, version int, mode string) {
+	taskID, err := strconv.ParseInt(task.ID, 10, 64)
+	if err != nil {
+		log.Printf("[bounty] program %d: task id %q is not numeric: %v", programID, task.ID, err)
+		return
+	}
+	recorded, err := pg.RecordBountyProgramTask(ctx, programID, taskID, version, mode)
+	if err != nil {
+		log.Printf("[bounty] program %d: link task %d failed: %v", programID, taskID, err)
+		return
+	}
+	if !recorded {
+		log.Printf("[bounty] program %d was already linked; task %d left unlinked", programID, taskID)
+	}
+}
+
+func (s *Server) launchBountyTask(w http.ResponseWriter, r *http.Request) {
+	pg := s.bountyDB(w)
+	if pg == nil {
+		return
+	}
+	id, ok := bountyIDParam(w, r)
+	if !ok {
+		return
+	}
+	var body struct {
+		Name          string  `json:"name"`
+		Description   string  `json:"description"`
+		Goal          string  `json:"goal"`
+		LLMProfileID  *int64  `json:"llm_profile_id"`
+		LLMProfileIDs []int64 `json:"llm_profile_ids"`
+		WorkerCount   int     `json:"worker_count"`
+		Remark        string  `json:"remark"`
+	}
+	if !readBountyJSON(w, r, &body, true) {
+		return
+	}
+
+	// Serialize with the automatic launcher so one program cannot get two tasks.
+	s.bountyTaskMu.Lock()
+	defer s.bountyTaskMu.Unlock()
+
+	if taskID, err := pg.BountyProgramTask(r.Context(), id); err == nil {
+		writeProductError(w, http.StatusConflict, "bounty_task_exists",
+			"A task was already launched for this bounty program.", map[string]any{"task_id": taskID})
+		return
+	} else if !errors.Is(err, sql.ErrNoRows) {
+		writeBountyError(w, err)
+		return
+	}
+	detail, err := pg.BountyProgramDetail(r.Context(), id)
+	if err != nil {
+		writeBountyError(w, err)
+		return
+	}
+	task, taskErr := s.createTaskFromRequest(buildBountyTaskRequest(detail, bountyTaskOverrides{
+		Name: body.Name, Description: body.Description, Goal: body.Goal, Remark: body.Remark,
+		LLMProfileID: body.LLMProfileID, LLMProfileIDs: body.LLMProfileIDs, WorkerCount: body.WorkerCount,
+	}))
 	if taskErr != nil {
 		writeErr(w, taskErr.Status, taskErr.Msg)
 		return
 	}
+	s.recordBountyProgramTask(r.Context(), pg, id, task, detail.Version, "manual")
 	writeJSON(w, http.StatusCreated, task)
+}
+
+type bountyAutoTaskCreated struct {
+	ProgramID   int64  `json:"program_id"`
+	ProgramName string `json:"program_name"`
+	TaskID      int64  `json:"task_id"`
+}
+
+type bountyAutoTaskRun struct {
+	Enabled bool                    `json:"enabled"`
+	Pending int                     `json:"pending"`
+	Created int                     `json:"created"`
+	Tasks   []bountyAutoTaskCreated `json:"tasks"`
+	Errors  []string                `json:"errors"`
+}
+
+// runBountyAutoTasks creates at most cfg.MaxPerRun tasks for eligible programs
+// that do not have a task yet. Callers must hold bountyTaskMu or be the sync
+// handler (which serializes on bountySyncMu) to avoid duplicate launches.
+func (s *Server) runBountyAutoTasks(ctx context.Context, pg *db.DB, cfg db.BountyAutoTaskConfig) (bountyAutoTaskRun, error) {
+	result := bountyAutoTaskRun{Enabled: cfg.Enabled, Tasks: []bountyAutoTaskCreated{}, Errors: []string{}}
+	pending, err := pg.CountBountyAutoTaskCandidates(ctx)
+	if err != nil {
+		return result, err
+	}
+	result.Pending = pending
+	if !cfg.Enabled {
+		return result, nil
+	}
+	candidates, err := pg.ListBountyAutoTaskCandidates(ctx, cfg.MaxPerRun)
+	if err != nil {
+		return result, err
+	}
+	for _, candidate := range candidates {
+		if err := ctx.Err(); err != nil {
+			return result, err
+		}
+		detail, err := pg.BountyProgramDetail(ctx, candidate.ProgramID)
+		if err != nil {
+			result.Errors = append(result.Errors, fmt.Sprintf("%s: %v", candidate.Name, err))
+			continue
+		}
+		req := buildBountyTaskRequest(detail, bountyTaskOverrides{
+			LLMProfileID: cfg.LLMProfileID, WorkerCount: cfg.WorkerCount,
+		})
+		task, taskErr := s.createTaskFromRequest(req)
+		if taskErr != nil {
+			result.Errors = append(result.Errors, fmt.Sprintf("%s: %s", candidate.Name, taskErr.Msg))
+			continue
+		}
+		taskID, err := strconv.ParseInt(task.ID, 10, 64)
+		if err != nil {
+			result.Errors = append(result.Errors, fmt.Sprintf("%s: invalid task id", candidate.Name))
+			continue
+		}
+		recorded, err := pg.RecordBountyProgramTask(ctx, candidate.ProgramID, taskID, detail.Version, "auto")
+		if err != nil {
+			log.Printf("[bounty] auto task %d created but not linked to program %d: %v", taskID, candidate.ProgramID, err)
+			result.Errors = append(result.Errors, fmt.Sprintf("%s: link failed", candidate.Name))
+		} else if !recorded {
+			result.Errors = append(result.Errors, fmt.Sprintf("%s: already linked", candidate.Name))
+			continue
+		}
+		result.Tasks = append(result.Tasks, bountyAutoTaskCreated{
+			ProgramID: candidate.ProgramID, ProgramName: candidate.Name, TaskID: taskID,
+		})
+	}
+	result.Created = len(result.Tasks)
+	return result, nil
+}
+
+func (s *Server) bountyAutoTaskState(ctx context.Context, pg *db.DB) (map[string]any, error) {
+	cfg, err := pg.BountyAutoTaskConfig(ctx)
+	if err != nil {
+		return nil, err
+	}
+	pending, err := pg.CountBountyAutoTaskCandidates(ctx)
+	if err != nil {
+		return nil, err
+	}
+	created, err := pg.CountBountyProgramTasks(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return map[string]any{"config": cfg, "pending": pending, "created": created}, nil
+}
+
+func (s *Server) getBountyAutoTask(w http.ResponseWriter, r *http.Request) {
+	pg := s.bountyDB(w)
+	if pg == nil {
+		return
+	}
+	state, err := s.bountyAutoTaskState(r.Context(), pg)
+	if err != nil {
+		writeBountyError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, state)
+}
+
+func (s *Server) putBountyAutoTask(w http.ResponseWriter, r *http.Request) {
+	pg := s.bountyDB(w)
+	if pg == nil {
+		return
+	}
+	var body db.BountyAutoTaskConfig
+	if !readBountyJSON(w, r, &body, false) {
+		return
+	}
+	if body.MaxPerRun < 1 || body.MaxPerRun > db.MaxBountyAutoTaskMaxPerRun {
+		writeProductError(w, http.StatusBadRequest, "bounty_invalid_request",
+			fmt.Sprintf("max_per_run must be between 1 and %d.", db.MaxBountyAutoTaskMaxPerRun), nil)
+		return
+	}
+	if body.WorkerCount < 0 || body.WorkerCount > db.MaxTaskWorkerCount {
+		writeProductError(w, http.StatusBadRequest, "bounty_invalid_request",
+			fmt.Sprintf("worker_count must be between 0 and %d.", db.MaxTaskWorkerCount), nil)
+		return
+	}
+	if body.LLMProfileID != nil {
+		if err := s.validateTaskProfileIDs([]int64{*body.LLMProfileID}); err != nil {
+			writeProductError(w, http.StatusBadRequest, "bounty_invalid_request", err.Error(), nil)
+			return
+		}
+	}
+	if _, err := pg.SaveBountyAutoTaskConfig(r.Context(), body); err != nil {
+		writeBountyError(w, err)
+		return
+	}
+	state, err := s.bountyAutoTaskState(r.Context(), pg)
+	if err != nil {
+		writeBountyError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, state)
+}
+
+func (s *Server) runBountyAutoTask(w http.ResponseWriter, r *http.Request) {
+	pg := s.bountyDB(w)
+	if pg == nil {
+		return
+	}
+	s.bountyTaskMu.Lock()
+	defer s.bountyTaskMu.Unlock()
+	cfg, err := pg.BountyAutoTaskConfig(r.Context())
+	if err != nil {
+		writeBountyError(w, err)
+		return
+	}
+	result, err := s.runBountyAutoTasks(r.Context(), pg, cfg)
+	if err != nil {
+		writeBountyError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, result)
 }

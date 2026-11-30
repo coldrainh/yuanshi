@@ -115,6 +115,23 @@ func intigritiStatus(value string) string {
 	}
 }
 
+// intigritiSubmission derives the submission state from the program
+// lifecycle because the researcher API does not expose a separate field.
+func intigritiSubmission(value string) string {
+	switch enumKey(value) {
+	case "open":
+		return "accepting"
+	case "suspended":
+		return "paused"
+	case "closing", "closed":
+		return "closed"
+	case "wizard", "draft":
+		return "not_open"
+	default:
+		return db.BountyUnknown
+	}
+}
+
 func epochTime(value int64) *time.Time {
 	if value <= 0 {
 		return nil
@@ -214,7 +231,8 @@ func (c *catalogClient) fetchIntigriti(ctx context.Context) (db.BountyBatch, err
 					ExternalID: overview.ID, Name: preferSupplied(detail.Name, overview.Name),
 					URL:    httpsLink(preferSupplied(detail.WebLinks.Detail, overview.WebLinks.Detail)),
 					Kind:   programKind(preferSupplied(detail.Type.Value, overview.Type.Value)),
-					Status: intigritiStatus(status), SourceStatus: status, PolicyText: detail.Rules.Content.Description,
+					Status: intigritiStatus(status), SubmissionStatus: intigritiSubmission(status),
+					SourceStatus: status, PolicyText: detail.Rules.Content.Description,
 					PayoutCurrency: currency, PayoutMin: min, PayoutMax: max,
 					PlatformUpdatedAt: laterTime(epochTime(detail.Domains.CreatedAt), epochTime(detail.Rules.CreatedAt)),
 				}

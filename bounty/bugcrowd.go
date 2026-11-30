@@ -85,6 +85,23 @@ func bugcrowdStatus(source string) string {
 	}
 }
 
+// bugcrowdSubmission mirrors the engagement lifecycle, which is the only
+// submission signal exposed by the Hacker API.
+func bugcrowdSubmission(source string) string {
+	switch enumKey(source) {
+	case "inprogress":
+		return "accepting"
+	case "inprogresspaused", "paused", "launchpaused":
+		return "paused"
+	case "completed", "canceled", "cancelled", "canceling", "cancelling":
+		return "closed"
+	case "draft", "launching", "finalizing":
+		return "not_open"
+	default:
+		return db.BountyUnknown
+	}
+}
+
 func redactedScopeValue(value string) bool {
 	return strings.EqualFold(strings.TrimSpace(value), "REDACTED")
 }
@@ -184,7 +201,8 @@ func (c *catalogClient) fetchBugcrowd(ctx context.Context) (db.BountyBatch, erro
 			continue
 		}
 		a := item.Attributes
-		program := db.BountyProgram{ExternalID: item.ID, Name: a.Name, Status: bugcrowdStatus(a.State), SourceStatus: a.State,
+		program := db.BountyProgram{ExternalID: item.ID, Name: a.Name, Status: bugcrowdStatus(a.State),
+			SubmissionStatus: bugcrowdSubmission(a.State), SourceStatus: a.State,
 			Kind: programKind(a.Type), PlatformUpdatedAt: laterTime(suppliedTime(a.UpdatedAt), suppliedTime(scope.UpdatedAt))}
 		if validSegment(a.Code) {
 			program.URL = "https://bugcrowd.com/engagements/" + url.PathEscape(a.Code)
