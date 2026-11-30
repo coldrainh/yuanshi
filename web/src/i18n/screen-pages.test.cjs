@@ -152,6 +152,36 @@ test("bounty demo recovers a permission issue and updates the catalog directly",
   assert.equal(request("GET", "programs/3").scope_in, 2);
 });
 
+test("bounty auto task creates one task per eligible program", () => {
+  const seed = load(base + "/src/lib/mock/data.ts");
+  const { createMockBounty } = load(base + "/src/lib/mock/bounty.ts");
+  const handle = createMockBounty(seed);
+  const request = (method, resource, body = {}, query = "") =>
+    handle(method, resource.split("/"), new URLSearchParams(query), body);
+
+  const initial = request("GET", "auto-task");
+  assert.equal(initial.config.enabled, false);
+  assert.equal(initial.pending, 1);
+  assert.equal(initial.created, 0);
+
+  const saved = request("PUT", "auto-task", { enabled: true, max_per_run: 1, worker_count: 2, llm_profile_id: null });
+  assert.equal(saved.config.enabled, true);
+  assert.equal(saved.config.max_per_run, 1);
+
+  const run = request("POST", "auto-task/run");
+  assert.equal(run.enabled, true);
+  assert.equal(run.created, 1);
+  assert.equal(run.tasks[0].program_id, 1);
+  assert.equal(request("GET", "programs/1").task_id, run.tasks[0].task_id);
+  assert.equal(request("GET", "auto-task").pending, 0);
+  assert.throws(() => request("POST", "programs/1/launch-task"), { code: "bounty_task_exists" });
+
+  const catalog = request("GET", "programs", {}, "view=all");
+  assert.equal(catalog.programs.find((row) => row.id === 1).task_id, run.tasks[0].task_id);
+  const sync = request("POST", "sync", { provider: "hackerone" });
+  assert.equal(sync.auto_task.created, 0);
+});
+
 test("all task detail tabs render their English fixed UI", async () => {
   await i18n.changeLanguage("en");
   for (const [file, name] of [

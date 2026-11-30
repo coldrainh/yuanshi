@@ -1,5 +1,8 @@
 import {
   BOUNTY_PROVIDERS,
+  type BountyAutoTaskConfig,
+  type BountyAutoTaskRun,
+  type BountyAutoTaskState,
   type BountyCatalog,
   type BountyProgram,
   type BountyProgramDetail,
@@ -67,6 +70,41 @@ export function createMockBounty(seed: { bountyProviders: BountyProvider[]; boun
   const blocked = new Set(
     seed.bountyProviders.filter((row) => row.connection_state === "permission").map((row) => row.provider),
   );
+  const autoConfig: BountyAutoTaskConfig = { enabled: false, worker_count: 0, llm_profile_id: null, max_per_run: 3 };
+
+  function eligiblePrograms() {
+    return programs.filter(
+      (row) =>
+        row.task_id === null &&
+        row.sync_status === "synced" &&
+        row.status === "active" &&
+        (row.submission_status === "accepting" || row.submission_status === "unknown") &&
+        row.participation === "open" &&
+        row.kind === "bounty" &&
+        row.scopes.some((scope) => scope.stance === "in"),
+    );
+  }
+
+  function autoTaskState(): BountyAutoTaskState {
+    return {
+      config: { ...autoConfig },
+      pending: eligiblePrograms().length,
+      created: programs.filter((row) => row.task_id !== null).length,
+    };
+  }
+
+  function runAutoTasks(): BountyAutoTaskRun {
+    const pending = eligiblePrograms().length;
+    const result: BountyAutoTaskRun = { enabled: autoConfig.enabled, pending, created: 0, tasks: [], errors: [] };
+    if (!autoConfig.enabled) return result;
+    for (const program of eligiblePrograms().slice(0, autoConfig.max_per_run)) {
+      const taskID = 900 + program.id;
+      program.task_id = taskID;
+      result.tasks.push({ program_id: program.id, program_name: program.name, task_id: taskID });
+    }
+    result.created = result.tasks.length;
+    return result;
+  }
 
   function getSettings(provider: BountyProviderName) {
     return settings.get(provider) ?? emptyProvider(provider);
@@ -212,6 +250,23 @@ export function createMockBounty(seed: { bountyProviders: BountyProvider[]; boun
       }
     }
 
+    if (resource === "auto-task") {
+      if (method === "GET" && !id) return autoTaskState();
+      if (method === "PUT" && !id) {
+        const max = Number(body.max_per_run);
+        const workers = Number(body.worker_count);
+        if (!Number.isInteger(max) || max < 1 || max > 20) fail("bounty_invalid_request");
+        if (!Number.isInteger(workers) || workers < 0 || workers > 50) fail("bounty_invalid_request");
+        autoConfig.enabled = body.enabled === true;
+        autoConfig.max_per_run = max;
+        autoConfig.worker_count = workers;
+        autoConfig.llm_profile_id =
+          typeof body.llm_profile_id === "number" && body.llm_profile_id > 0 ? body.llm_profile_id : null;
+        return autoTaskState();
+      }
+      if (method === "POST" && id === "run") return runAutoTasks();
+    }
+
     if (resource === "programs" && method === "GET" && !action) {
       if (!id) return catalog(query);
       const program = programs.find((row) => row.id === Number(id)) ?? fail("bounty_not_found");
@@ -220,8 +275,11 @@ export function createMockBounty(seed: { bountyProviders: BountyProvider[]; boun
 
     if (resource === "programs" && method === "POST" && action === "launch-task") {
       const program = programs.find((row) => row.id === Number(id)) ?? fail("bounty_not_found");
+      if (program.task_id !== null) fail("bounty_task_exists");
+      const taskID = 900 + program.id;
+      program.task_id = taskID;
       return {
-        id: String(900 + program.id),
+        id: String(taskID),
         name: String(body.name ?? `[Bounty] ${program.name}`),
         description: String(body.description ?? program.name),
         goal: String(body.goal ?? "围绕赏金项目授权范围开展漏洞挖掘与安全测试。"),
@@ -235,7 +293,11 @@ export function createMockBounty(seed: { bountyProviders: BountyProvider[]; boun
       const selected = body.provider ? [providerName(body.provider)] : BOUNTY_PROVIDERS;
       const configured = selected.filter((row) => getSettings(row).configured);
       if (!configured.length) fail("bounty_not_configured");
-      return { providers: configured.map((provider) => sync(provider, now)) };
+      const response: { providers: BountySyncSummary[]; auto_task?: BountyAutoTaskRun } = {
+        providers: configured.map((provider) => sync(provider, now)),
+      };
+      if (autoConfig.enabled) response.auto_task = runAutoTasks();
+      return response;
     }
 
     return fail("bounty_not_found");

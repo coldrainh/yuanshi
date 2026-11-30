@@ -112,12 +112,15 @@ export default function BountyCatalogPage() {
   async function sync() {
     setSyncing(true);
     try {
-      const summaries = await api.syncBounty();
-      setResults(summaries);
-      if (summaries.some((row) => row.state !== "connected" || row.errors > 0 || row.unavailable > 0)) {
+      const result = await api.syncBounty();
+      setResults(result.providers);
+      if (result.providers.some((row) => row.state !== "connected" || row.errors > 0 || row.unavailable > 0)) {
         toast.warning(liveUI("bounty.syncWithIssues"));
       } else {
         toast.success(liveUI("bounty.syncFinished"));
+      }
+      if (result.auto_task?.created) {
+        toast.success(liveUI("bounty.autoTaskCreated", { count: result.auto_task.created }));
       }
       reload();
     } catch (e) {
@@ -285,6 +288,11 @@ export default function BountyCatalogPage() {
                     <p className="mt-1 text-muted-foreground text-xs">
                       {bountyLabel(ui, "provider", row.provider)} · {row.external_id}
                     </p>
+                    {row.task_id !== null && (
+                      <Badge variant="outline" className="mt-1">
+                        {ui("bounty.taskCreated")}
+                      </Badge>
+                    )}
                   </TableCell>
                   <TableCell>
                     <Badge variant={row.status === "active" ? "secondary" : "outline"}>

@@ -160,6 +160,7 @@ export interface BountyProgram {
   scope_out: number;
   scope_unknown: number;
   scope_no_bounty: number;
+  task_id: number | null;
 }
 
 export interface BountyScope {
@@ -216,6 +217,38 @@ export interface BountySyncSummary {
   unchanged: number;
   unavailable: number;
   errors: number;
+}
+
+export interface BountyAutoTaskConfig {
+  enabled: boolean;
+  worker_count: number;
+  llm_profile_id: number | null;
+  max_per_run: number;
+}
+
+export interface BountyAutoTaskCreated {
+  program_id: number;
+  program_name: string;
+  task_id: number;
+}
+
+export interface BountyAutoTaskRun {
+  enabled: boolean;
+  pending: number;
+  created: number;
+  tasks: BountyAutoTaskCreated[];
+  errors: string[];
+}
+
+export interface BountyAutoTaskState {
+  config: BountyAutoTaskConfig;
+  pending: number;
+  created: number;
+}
+
+export interface BountySyncResult {
+  providers: BountySyncSummary[];
+  auto_task?: BountyAutoTaskRun;
 }
 
 export interface DeleteTaskOptions {

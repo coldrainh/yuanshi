@@ -63,6 +63,11 @@ export function ProgramDetail({
           onClick: () => router.push(`/function/tasks/detail?id=${task.id}`),
         },
       });
+      onRetry();
+      api
+        .bountyProgram(detail.id)
+        .then(setDetail)
+        .catch(() => undefined);
     } catch (e) {
       toast.error(bountyError(liveUI, e));
     } finally {
@@ -129,10 +134,19 @@ export function ProgramDetail({
                       </TabsTrigger>
                     ))}
                   </TabsList>
-                  <Button size="sm" disabled={launching} onClick={() => void launchTask()}>
-                    <PlayIcon />
-                    {ui(launching ? "bounty.launchingTask" : "bounty.launchTask")}
-                  </Button>
+                  {detail.task_id !== null ? (
+                    <Button size="sm" variant="outline" asChild>
+                      <Link href={`/function/tasks/detail?id=${detail.task_id}`}>
+                        <ExternalLinkIcon />
+                        {ui("bounty.openTask")}
+                      </Link>
+                    </Button>
+                  ) : (
+                    <Button size="sm" disabled={launching} onClick={() => void launchTask()}>
+                      <PlayIcon />
+                      {ui(launching ? "bounty.launchingTask" : "bounty.launchTask")}
+                    </Button>
+                  )}
                 </div>
                 <TabsContent value="overview">
                   <ProgramOverview program={detail} />

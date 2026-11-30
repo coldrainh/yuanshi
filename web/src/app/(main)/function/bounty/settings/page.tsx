@@ -24,11 +24,22 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
+import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useUITranslation } from "@/i18n/use-ui-translation";
 import { api } from "@/lib/api";
 import { MOCK } from "@/lib/mock/enabled";
-import { BOUNTY_PROVIDERS, type BountyProvider, type BountyProviderName, type BountySyncSummary } from "@/lib/types";
+import {
+  BOUNTY_PROVIDERS,
+  type BountyAutoTaskConfig,
+  type BountyAutoTaskRun,
+  type BountyAutoTaskState,
+  type BountyProvider,
+  type BountyProviderName,
+  type BountySyncSummary,
+  type LLMProfile,
+} from "@/lib/types";
 import { cn } from "@/lib/utils";
 
 import {
@@ -113,6 +124,7 @@ export default function BountySettingsPage() {
           </Button>
         }
       />
+      <AutoTaskCard revision={revision} />
       <Tabs
         value={active}
         onValueChange={(value) => setActive(BOUNTY_PROVIDERS.find((option) => option === value) ?? "intigriti")}
@@ -136,6 +148,7 @@ export default function BountySettingsPage() {
               <ProviderForm
                 config={providers.find((row) => row.provider === provider) ?? emptyProvider(provider)}
                 onUpdated={onUpdated}
+                onSynced={reload}
               />
             ) : (
               !error && <BountyEmpty>{ui("common.loading")}</BountyEmpty>
@@ -147,7 +160,189 @@ export default function BountySettingsPage() {
   );
 }
 
-function ProviderForm({ config, onUpdated }: { config: BountyProvider; onUpdated: (config: BountyProvider) => void }) {
+function AutoTaskCard({ revision }: { revision: number }) {
+  const { ui, liveUI } = useUITranslation();
+  const [state, setState] = React.useState<BountyAutoTaskState | null>(null);
+  const [profiles, setProfiles] = React.useState<LLMProfile[]>([]);
+  const [error, setError] = React.useState<unknown>(null);
+  const [busy, setBusy] = React.useState<"save" | "run" | null>(null);
+  const [result, setResult] = React.useState<BountyAutoTaskRun | null>(null);
+
+  // biome-ignore lint/correctness/useExhaustiveDependencies: revision refreshes the pending count after a sync.
+  React.useEffect(() => {
+    let ignore = false;
+    setError(null);
+    api
+      .bountyAutoTask()
+      .then((value) => {
+        if (!ignore) setState(value);
+      })
+      .catch((e: unknown) => {
+        if (!ignore) setError(e);
+      });
+    api
+      .llmProfiles()
+      .then((value) => {
+        if (!ignore) setProfiles(value);
+      })
+      .catch(() => {
+        if (!ignore) setProfiles([]);
+      });
+    return () => {
+      ignore = true;
+    };
+  }, [revision]);
+
+  function patch(values: Partial<BountyAutoTaskConfig>) {
+    setState((current) => (current ? { ...current, config: { ...current.config, ...values } } : current));
+  }
+
+  async function save() {
+    if (!state) return;
+    setBusy("save");
+    try {
+      setState(await api.saveBountyAutoTask(state.config));
+      toast.success(liveUI("bounty.autoTaskSaved"));
+    } catch (e) {
+      toast.error(bountyError(liveUI, e));
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  async function run() {
+    if (!state) return;
+    setBusy("run");
+    try {
+      const value = await api.runBountyAutoTask();
+      setResult(value);
+      setState(await api.bountyAutoTask());
+      if (value.created) toast.success(liveUI("bounty.autoTaskCreated", { count: value.created }));
+    } catch (e) {
+      toast.error(bountyError(liveUI, e));
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>{ui("bounty.autoTask")}</CardTitle>
+        <CardDescription>{ui("bounty.autoTaskDescription")}</CardDescription>
+      </CardHeader>
+      <CardContent className="space-y-4">
+        {error ? <BountyError message={bountyError(ui, error)} retry={() => window.location.reload()} /> : null}
+        {!state && !error && <BountyEmpty>{ui("common.loading")}</BountyEmpty>}
+        {state && (
+          <>
+            <div className="flex items-start justify-between gap-4">
+              <div className="space-y-1">
+                <Label htmlFor="bounty-auto-task">{ui("bounty.autoTaskEnabled")}</Label>
+                <p className="text-muted-foreground text-xs">{ui("bounty.autoTaskCriteria")}</p>
+              </div>
+              <Switch
+                id="bounty-auto-task"
+                checked={state.config.enabled}
+                onCheckedChange={(checked) => patch({ enabled: checked })}
+              />
+            </div>
+            <div className="grid gap-3 sm:grid-cols-3">
+              <div className="space-y-1">
+                <Label htmlFor="bounty-auto-task-max">{ui("bounty.autoTaskMax")}</Label>
+                <Input
+                  id="bounty-auto-task-max"
+                  type="number"
+                  min={1}
+                  max={20}
+                  value={state.config.max_per_run}
+                  onChange={(e) => patch({ max_per_run: Number(e.target.value) })}
+                />
+              </div>
+              <div className="space-y-1">
+                <Label htmlFor="bounty-auto-task-workers">{ui("bounty.autoTaskWorkers")}</Label>
+                <Input
+                  id="bounty-auto-task-workers"
+                  type="number"
+                  min={0}
+                  max={50}
+                  value={state.config.worker_count}
+                  onChange={(e) => patch({ worker_count: Number(e.target.value) })}
+                />
+              </div>
+              <div className="space-y-1">
+                <Label htmlFor="bounty-auto-task-llm">{ui("bounty.autoTaskLLM")}</Label>
+                <NativeSelect
+                  id="bounty-auto-task-llm"
+                  className="w-full"
+                  value={state.config.llm_profile_id === null ? "" : String(state.config.llm_profile_id)}
+                  onChange={(e) => patch({ llm_profile_id: e.target.value ? Number(e.target.value) : null })}
+                >
+                  <NativeSelectOption value="">{ui("bounty.autoTaskDefaultLLM")}</NativeSelectOption>
+                  {profiles.map((profile) => (
+                    <NativeSelectOption key={profile.id} value={profile.id}>
+                      {profile.name || profile.model}
+                    </NativeSelectOption>
+                  ))}
+                </NativeSelect>
+              </div>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <Button onClick={() => void save()} disabled={busy !== null}>
+                {ui(busy === "save" ? "bounty.autoTaskSaving" : "bounty.autoTaskSave")}
+              </Button>
+              <Button variant="outline" onClick={() => void run()} disabled={busy !== null || !state.config.enabled}>
+                {ui(busy === "run" ? "bounty.autoTaskRunning" : "bounty.autoTaskRun")}
+              </Button>
+              <span className="text-muted-foreground text-xs">
+                {ui("bounty.autoTaskStats", { pending: state.pending, created: state.created })}
+              </span>
+            </div>
+            {result && <AutoTaskResult result={result} />}
+          </>
+        )}
+      </CardContent>
+    </Card>
+  );
+}
+
+function AutoTaskResult({ result }: { result: BountyAutoTaskRun }) {
+  const { ui } = useUITranslation();
+  if (!result.enabled) return <p className="text-muted-foreground text-xs">{ui("bounty.autoTaskDisabled")}</p>;
+  return (
+    <div className="space-y-1 rounded-md border bg-muted/30 p-3 text-xs">
+      <p>{ui("bounty.autoTaskRunSummary", { created: result.created, pending: result.pending })}</p>
+      {result.tasks.map((task) => (
+        <p key={task.task_id}>
+          <Link
+            className="text-primary underline underline-offset-4"
+            href={`/function/tasks/detail?id=${task.task_id}`}
+          >
+            {task.program_name} · #{task.task_id}
+          </Link>
+        </p>
+      ))}
+      {result.errors.map((message) => (
+        <p className="text-destructive" key={message}>
+          {message}
+        </p>
+      ))}
+      {!result.created && result.errors.length === 0 && (
+        <p className="text-muted-foreground">{ui("bounty.autoTaskNothing")}</p>
+      )}
+    </div>
+  );
+}
+
+function ProviderForm({
+  config,
+  onUpdated,
+  onSynced,
+}: {
+  config: BountyProvider;
+  onUpdated: (config: BountyProvider) => void;
+  onSynced: () => void;
+}) {
   const { ui, liveUI } = useUITranslation();
   const { formatDate } = useBountyFormats();
   const [tokenID, setTokenID] = React.useState(config.token_id);
@@ -219,9 +414,14 @@ function ProviderForm({ config, onUpdated }: { config: BountyProvider; onUpdated
   async function syncProvider() {
     setBusy(true);
     try {
-      setResults(await api.syncBounty(config.provider));
+      const result = await api.syncBounty(config.provider);
+      setResults(result.providers);
+      if (result.auto_task?.created) {
+        toast.success(liveUI("bounty.autoTaskCreated", { count: result.auto_task.created }));
+      }
       const refreshed = (await api.bountyProviders()).find((row) => row.provider === config.provider);
       if (refreshed) onUpdated(refreshed);
+      onSynced();
     } catch (e) {
       toast.error(bountyError(liveUI, e));
     } finally {
