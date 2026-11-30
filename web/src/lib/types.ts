@@ -94,6 +94,130 @@ export interface TaskTemplate {
   updated_at: string;
 }
 
+export const BOUNTY_PROVIDERS = ["intigriti", "hackerone", "bugcrowd"] as const;
+export type BountyProviderName = (typeof BOUNTY_PROVIDERS)[number];
+export type BountyConnectionState = "unchecked" | "connected" | "permission" | "error";
+export type BountyProgramStatus =
+  | "draft"
+  | "launching"
+  | "launch_paused"
+  | "active"
+  | "paused"
+  | "finalizing"
+  | "ended"
+  | "canceling"
+  | "canceled"
+  | "unknown";
+export type BountySubmissionStatus = "not_open" | "accepting" | "paused" | "closed" | "unknown";
+export type BountyVisibility = "public" | "registered" | "private" | "unknown";
+export type BountyParticipation = "open" | "application" | "invitation" | "unknown";
+export type BountyKind = "bounty" | "vdp" | "other" | "unknown";
+export type BountySyncStatus = "synced" | "error" | "unavailable";
+export type BountyStance = "in" | "out" | "unknown";
+export type BountyCatalogView = "all" | "accepting" | "issues";
+
+export interface BountyProvider {
+  provider: BountyProviderName;
+  configured: boolean;
+  token_id: string;
+  token_hint: string;
+  connection_state: BountyConnectionState;
+  error_code: string;
+  error_message: string;
+  last_verified_at: string | null;
+  created_at?: string;
+  updated_at?: string;
+}
+
+export interface SaveBountyProvider {
+  token_id: string;
+  token_secret: string;
+}
+
+export interface BountyProgram {
+  id: number;
+  provider: BountyProviderName;
+  external_id: string;
+  name: string;
+  url: string;
+  status: BountyProgramStatus;
+  submission_status: BountySubmissionStatus;
+  visibility: BountyVisibility;
+  participation: BountyParticipation;
+  kind: BountyKind;
+  payout_currency: string;
+  payout_min: number | null;
+  payout_max: number | null;
+  source_status: string;
+  policy_text?: string;
+  sync_status: BountySyncStatus;
+  sync_error: string;
+  last_synced_at: string;
+  platform_updated_at: string | null;
+  created_at: string;
+  updated_at: string;
+  scope_in: number;
+  scope_out: number;
+  scope_unknown: number;
+  scope_no_bounty: number;
+}
+
+export interface BountyScope {
+  id?: number;
+  program_id?: number;
+  item: string;
+  asset_type: string;
+  stance: BountyStance;
+  submission_eligible: boolean | null;
+  bounty_eligible: boolean | null;
+  note: string;
+  created_at?: string;
+  updated_at?: string;
+}
+
+export interface BountyProgramDetail extends BountyProgram {
+  scopes: BountyScope[];
+}
+
+export interface BountyLaunchTaskInput {
+  name?: string;
+  description?: string;
+  goal?: string;
+  worker_count?: number;
+  remark?: string;
+}
+
+export interface BountyCatalog {
+  programs: BountyProgram[];
+  counts: Record<BountyCatalogView, number>;
+}
+
+export interface BountyProgramFilters {
+  q?: string;
+  provider?: BountyProviderName | "";
+  status?: BountyProgramStatus | "";
+  submission_status?: BountySubmissionStatus | "";
+  visibility?: BountyVisibility | "";
+  participation?: BountyParticipation | "";
+  kind?: BountyKind | "";
+  currency?: string;
+  sync_status?: BountySyncStatus | "";
+  view?: BountyCatalogView;
+  sort?: "default" | "payout_desc" | "synced_desc" | "updated_desc";
+}
+
+export interface BountySyncSummary {
+  provider: BountyProviderName;
+  state: BountyConnectionState;
+  code: string;
+  message: string;
+  added: number;
+  changed: number;
+  unchanged: number;
+  unavailable: number;
+  errors: number;
+}
+
 export interface DeleteTaskOptions {
   delete_assets: boolean;
   delete_traffic: boolean;

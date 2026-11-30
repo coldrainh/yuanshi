@@ -27,7 +27,11 @@ const entries: TaskFileEntry[] = paths.map((path, i) => ({
   ...(path === "i12" ? { intent_id: 12, intent_title: "HTTP reconnaissance", intent_state: "done" } : {}),
 }));
 
-export function mockTaskFiles(path = "", all = false): TaskFileListing {
+export function mockTaskFiles(path = "", all = false, hasFixture = true): TaskFileListing {
+  if (!hasFixture) {
+    if (path) throw new Error("taskFiles.notDirectory");
+    return { path, entries: [], total: 0, size: 0, truncated: false, missing: false };
+  }
   if (!all && path && !entries.some((e) => e.path === path && e.dir)) throw new Error("taskFiles.notDirectory");
   const files = entries.filter((e) => !e.dir);
   return {
@@ -41,8 +45,8 @@ export function mockTaskFiles(path = "", all = false): TaskFileListing {
     missing: false,
   };
 }
-export function mockTaskFileRead(path: string): WorkspaceFile {
-  if (!(path in contents)) throw new Error("taskFiles.unavailable");
+export function mockTaskFileRead(path: string, hasFixture = true): WorkspaceFile {
+  if (!hasFixture || !Object.hasOwn(contents, path)) throw new Error("taskFiles.unavailable");
   return { path, size: contents[path].length, binary: false, content: contents[path] };
 }
 

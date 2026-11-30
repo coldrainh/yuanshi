@@ -9,6 +9,9 @@ import type {
   AgentDetail,
   Asset,
   Audit,
+  BountyProgramDetail,
+  BountyProvider,
+  BountyScope,
   Company,
   Conversation,
   ConvTokenSummary,
@@ -46,6 +49,170 @@ import type {
 } from "@/lib/types";
 
 const T = (iso: string) => iso; // readability helper for timestamps
+
+const bountyDemoDate = "2026-11-18T02:30:00Z";
+const bountyDemoScope = {
+  item: "docs.harbor.example",
+  asset_type: "URL",
+  stance: "in",
+  submission_eligible: true,
+  bounty_eligible: false,
+  note: "Documentation reports may be accepted without a reward.",
+} satisfies BountyScope;
+
+function demoBountyProgram(
+  program: Pick<BountyProgramDetail, "id" | "name" | "provider" | "external_id"> & Partial<BountyProgramDetail>,
+): BountyProgramDetail {
+  return {
+    url: `https://${program.provider}.example/programs/${program.external_id}`,
+    status: "unknown",
+    submission_status: "unknown",
+    visibility: "unknown",
+    participation: "unknown",
+    kind: "bounty",
+    payout_currency: "",
+    payout_min: null,
+    payout_max: null,
+    source_status: "",
+    policy_text: "See the original program page for current terms and reporting requirements.",
+    sync_status: "synced",
+    sync_error: "",
+    last_synced_at: bountyDemoDate,
+    platform_updated_at: null,
+    created_at: bountyDemoDate,
+    updated_at: bountyDemoDate,
+    scopes: [],
+    scope_in: 0,
+    scope_out: 0,
+    scope_unknown: 0,
+    scope_no_bounty: 0,
+    ...program,
+  };
+}
+
+const harbor = demoBountyProgram({
+  id: 2,
+  name: "Harbor Cloud",
+  provider: "hackerone",
+  external_id: "harbor-cloud",
+  source_status: "public",
+  submission_status: "accepting",
+  visibility: "public",
+  scopes: [
+    { ...bountyDemoScope, item: "app.harbor.example", bounty_eligible: true, note: "" },
+    bountyDemoScope,
+    {
+      ...bountyDemoScope,
+      item: "Harbor Legacy Mobile",
+      asset_type: "Mobile app",
+      stance: "out",
+      submission_eligible: false,
+      note: "Retired app.",
+    },
+  ],
+});
+export const bountyPrograms: BountyProgramDetail[] = [
+  demoBountyProgram({
+    id: 1,
+    name: "Acorn Portal",
+    provider: "intigriti",
+    external_id: "acorn-portal",
+    status: "active",
+    submission_status: "accepting",
+    visibility: "registered",
+    participation: "open",
+    source_status: "Open",
+    payout_currency: "EUR",
+    payout_min: 150,
+    payout_max: 8000,
+    scopes: [
+      {
+        item: "api.acorn.example",
+        stance: "in",
+        asset_type: "Domain",
+        bounty_eligible: true,
+        submission_eligible: null,
+        note: "",
+      },
+      {
+        item: "support.acorn.example",
+        stance: "unknown",
+        asset_type: "Domain",
+        bounty_eligible: null,
+        submission_eligible: null,
+        note: "Refer to the platform policy.",
+      },
+    ],
+  }),
+  harbor,
+  demoBountyProgram({
+    id: 3,
+    name: "Northwind Rewards",
+    provider: "bugcrowd",
+    external_id: "northwind-rewards",
+    status: "active",
+    source_status: "active",
+    payout_min: 100,
+    payout_max: 4500,
+    sync_status: "error",
+    sync_error: "insufficient_scope",
+    scopes: [
+      {
+        item: "rewards.northwind.example",
+        stance: "in",
+        asset_type: "website",
+        bounty_eligible: true,
+        submission_eligible: null,
+        note: "",
+      },
+    ],
+  }),
+  demoBountyProgram({
+    id: 4,
+    name: "Atelier Preview",
+    provider: "intigriti",
+    external_id: "atelier-preview",
+    status: "ended",
+    submission_status: "closed",
+    source_status: "Closed",
+    payout_currency: "EUR",
+    payout_min: 75,
+    payout_max: 1200,
+  }),
+];
+
+export const bountyProviders: BountyProvider[] = [
+  {
+    provider: "intigriti",
+    configured: true,
+    token_id: "",
+    token_hint: "•••• 1a83",
+    connection_state: "connected",
+    error_code: "",
+    error_message: "",
+    last_verified_at: bountyDemoDate,
+  },
+  {
+    provider: "hackerone",
+    configured: true,
+    token_id: "demo-hackerone",
+    token_hint: "•••• 94bc",
+    connection_state: "connected",
+    error_code: "",
+    error_message: "",
+    last_verified_at: bountyDemoDate,
+  },
+  {
+    provider: "bugcrowd",
+    configured: true,
+    token_id: "demo-bugcrowd",
+    token_hint: "•••• 6d40",
+    connection_state: "permission",
+    error_code: "insufficient_scope",
+    error_message: "The researcher token needs read:engagement_list.",
+    last_verified_at: bountyDemoDate,
+  },
+];
 
 // ── Tasks ──────────────────────────────────────────────────────────────────
 export const ACTIVE_TASK = "t-acme-web";
@@ -180,6 +347,10 @@ export const tasks: Task[] = [
     tokens: { input_tokens: 512000, output_tokens: 40100, cache_read_tokens: 300000, cache_write_tokens: 41000 },
   },
 ];
+
+export function hasMockTaskFixture(taskId?: string): boolean {
+  return !taskId || tasks.some((task, index) => task.id === taskId || String(index + 1) === taskId);
+}
 
 export const taskCategories: TaskCategory[] = [
   {

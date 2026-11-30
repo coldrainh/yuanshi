@@ -105,6 +105,53 @@ test("all main pages render English fixed labels and switch back", async () => {
     assert.equal(visible(render(Page)), english, route);
   }
 });
+test("bounty catalog and settings have bilingual labels", async () => {
+  for (const [suffix, english, chinese] of [
+    ["", "Sync now", "立即同步"],
+    ["/settings", "Platform settings", "平台配置"],
+  ]) {
+    route = `/function/bounty${suffix}`;
+    const Page = load(`${base}/src/app/(main)${route}/page.tsx`).default;
+    for (const [locale, label] of [
+      ["en", english],
+      ["zh-CN", chinese],
+    ]) {
+      await i18n.changeLanguage(locale);
+      const html = visible(render(Page));
+      assert.ok(html.includes(label), route);
+      assert.doesNotMatch(html, /待审阅|变更待办|Change reviews|Needs review/, route);
+      assert.doesNotMatch(html, /\b(?:bounty|nav\.bounty)\.[\w.]+/, route);
+    }
+  }
+});
+
+test("bounty demo recovers a permission issue and updates the catalog directly", () => {
+  const seed = load(base + "/src/lib/mock/data.ts");
+  const { createMockBounty } = load(base + "/src/lib/mock/bounty.ts");
+  const handle = createMockBounty(seed);
+  const request = (method, resource, body = {}, query = "") =>
+    handle(method, resource.split("/"), new URLSearchParams(query), body);
+  const catalog = request("GET", "programs", {}, "q=docs.harbor.example");
+  assert.equal(catalog.programs.length, 1);
+  assert.equal(catalog.programs[0].payout_max, null);
+  assert.equal(catalog.programs[0].scope_no_bounty, 1);
+  assert.equal(request("POST", "providers/bugcrowd/test").error_code, "insufficient_scope");
+  assert.equal(request("POST", "sync", { provider: "bugcrowd" }).providers[0].state, "permission");
+  const saved = request("PUT", "providers/bugcrowd", { token_id: "demo", token_secret: "fixture-8ab2" });
+  assert.equal(saved.token_hint, "•••• 8ab2");
+  assert.ok(!JSON.stringify(saved).includes("fixture-8ab2"));
+  assert.equal(request("POST", "providers/bugcrowd/test").connection_state, "connected");
+  assert.equal(request("POST", "sync", { provider: "bugcrowd" }).providers[0].changed, 1);
+  const project = request("GET", "programs/3");
+  assert.equal(project.sync_status, "synced");
+  assert.equal(project.scope_in, 2);
+  assert.ok(project.scopes.some((scope) => scope.item === "support.northwind.example"));
+  assert.equal(request("POST", "sync", { provider: "bugcrowd" }).providers[0].unchanged, 1);
+  assert.throws(() => request("GET", "reviews"), { code: "bounty_not_found" });
+  request("DELETE", "providers/bugcrowd");
+  assert.equal(request("GET", "programs/3").scope_in, 2);
+});
+
 test("all task detail tabs render their English fixed UI", async () => {
   await i18n.changeLanguage("en");
   for (const [file, name] of [

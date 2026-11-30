@@ -1,5 +1,6 @@
 import {
   Activity,
+  Award,
   Ban,
   BellRing,
   Bot,
@@ -71,6 +72,15 @@ export const sidebarItems: NavGroup[] = [
       { id: "dashboard", title: "仪表盘", url: "/dashboard", icon: LayoutDashboard },
       { id: "chat", title: "对话", url: "/chat", icon: MessageSquare },
       { id: "tasks", title: "任务", url: "/function/tasks", icon: Target },
+      {
+        id: "bounty",
+        title: "赏金项目",
+        icon: Award,
+        subItems: [
+          { id: "bounty-catalog", title: "项目目录", url: "/function/bounty" },
+          { id: "bounty-settings", title: "平台配置", url: "/function/bounty/settings" },
+        ],
+      },
       { id: "schedules", title: "计划任务", url: "/function/schedules", icon: CalendarClock },
       { id: "findings", title: "发现", url: "/function/findings", icon: Bug },
       { id: "traffic", title: "流量", url: "/function/traffic", icon: Activity },

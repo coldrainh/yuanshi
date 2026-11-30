@@ -5,7 +5,7 @@
 
 import type { ChatMention } from "@/lib/chat-mentions";
 import { MOCK } from "@/lib/mock/enabled";
-import { mockHandle, mockTaskFileURL } from "@/lib/mock/handler";
+import { hasMockTaskFixture, mockHandle, mockTaskFileURL } from "@/lib/mock/handler";
 import type {
   ActiveFindingRetest,
   Activity,
@@ -19,6 +19,12 @@ import type {
   Audit,
   BatchCategoryItem,
   BatchControlItem,
+  BountyCatalog,
+  BountyProgramDetail,
+  BountyProgramFilters,
+  BountyProvider,
+  BountyProviderName,
+  BountySyncSummary,
   ChatAttachment,
   CommandRecord,
   Company,
@@ -82,6 +88,7 @@ import type {
   ProxySwitchLog,
   RepeaterSendRequest,
   RepeaterSendResponse,
+  SaveBountyProvider,
   SessionTokenUsage,
   Settings,
   Severity,
@@ -358,6 +365,14 @@ const del = <T>(p: string, body?: unknown) =>
 
 // Go serializes nil slices as JSON null — coerce to [].
 const arr = <T>(x: T[] | null | undefined): T[] => x ?? [];
+
+function bountyQuery(filters: BountyProgramFilters) {
+  const params = new URLSearchParams();
+  for (const [key, value] of Object.entries(filters)) {
+    if (typeof value === "string" && value !== "") params.set(key, value);
+  }
+  return params.size ? `?${params}` : "";
+}
 
 // Empty Go slices can arrive as null from older servers. Keep proxy-pool
 // consumers safe across initial load, import, and health-check refreshes.
@@ -700,6 +715,7 @@ export const api = {
   // fetching ZIPs into a Blob, which would buffer the entire archive in memory.
   taskFileDownload: async (id: string, path: string, archive = false) => {
     const action = archive ? "archive" : "download";
+    if (MOCK && !hasMockTaskFixture(id)) throw new Error("taskFiles.unavailable");
     if (!MOCK) {
       const token = getToken();
       const response = await apiFetch(`/api/tasks/${id}/files/${action}?path=${encodeURIComponent(path)}`, {
@@ -716,8 +732,10 @@ export const api = {
     a.remove();
     if (MOCK && a.href.startsWith("blob:")) setTimeout(() => URL.revokeObjectURL(a.href), 60_000);
   },
-  taskFilePreview: (id: string, path: string) =>
-    MOCK ? mockTaskFileURL(path, "preview") : `/api/tasks/${id}/files/preview?path=${encodeURIComponent(path)}`,
+  taskFilePreview: (id: string, path: string) => {
+    if (!MOCK) return `/api/tasks/${id}/files/preview?path=${encodeURIComponent(path)}`;
+    return hasMockTaskFixture(id) ? mockTaskFileURL(path, "preview") : "";
+  },
 
   // ---- workspace file manager (workDir) ----
   workspaceList: (path = "") => get<WorkspaceListing>(`/workspace/list?path=${encodeURIComponent(path)}`),
@@ -1320,7 +1338,7 @@ export const api = {
   },
   notifyRetryDelivery: (id: number) => post<{ ok: boolean }>(`/notify/deliveries/${id}/retry`),
   report: async (task?: string) => {
-    if (MOCK) return mockReport(task);
+    if (MOCK) return hasMockTaskFixture(task) ? mockReport(task) : "";
     const token = getToken();
     const r = await apiFetch(`/api/report${tq(task)}`, {
       headers: token ? { Authorization: `Bearer ${token}` } : {},
@@ -1592,6 +1610,20 @@ export const api = {
       warnings: string[] | null;
       errors: string[] | null;
     }>("/sync/scopesentry/sync", body),
+
+  bountyProviders: () => get<{ providers: BountyProvider[] }>("/bounty/providers").then((r) => arr(r.providers)),
+  saveBountyProvider: (provider: BountyProviderName, body: SaveBountyProvider) =>
+    put<BountyProvider>(`/bounty/providers/${provider}`, body),
+  deleteBountyProvider: (provider: BountyProviderName) => del<void>(`/bounty/providers/${provider}`),
+  testBountyProvider: (provider: BountyProviderName) => post<BountyProvider>(`/bounty/providers/${provider}/test`),
+  bountyPrograms: (filters: BountyProgramFilters = {}) => get<BountyCatalog>(`/bounty/programs${bountyQuery(filters)}`),
+  bountyProgram: (id: number) => get<BountyProgramDetail>(`/bounty/programs/${id}`),
+  launchBountyTask: (
+    id: number,
+    body: { name?: string; description?: string; goal?: string; worker_count?: number; remark?: string } = {},
+  ) => post<Task>(`/bounty/programs/${id}/launch-task`, body),
+  syncBounty: (provider?: BountyProviderName) =>
+    post<{ providers: BountySyncSummary[] }>("/bounty/sync", { provider }).then((r) => arr(r.providers)),
 
   // ---- skills (文件系统) ----
   skills: () => get<{ skills: SkillItem[] }>("/skills").then((r) => arr(r.skills)),

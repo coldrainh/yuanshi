@@ -32,6 +32,10 @@ const nextConfig = {
         }
       : {
           // 开发：把 /api/* 反代到 Go 后端（默认 :8787，可用 AUTOPENTEST_API 覆盖）。
+          // 赏金全量同步等长请求可能超过默认的 30s 代理超时，延长至 5 分钟。
+          experimental: {
+            proxyTimeout: 300_000,
+          },
           async rewrites() {
             const backend = process.env.AUTOPENTEST_API ?? "http://localhost:8787";
             return [{ source: "/api/:path*", destination: `${backend}/api/:path*` }];

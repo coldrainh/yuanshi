@@ -1,3 +1,4 @@
+import { bountyMessages } from "./bounty-messages";
 import { chatUIMessages } from "./chat-ui-messages";
 import { errorMessages } from "./error-messages";
 import { inlineEditorMessages } from "./inline-editor-messages";
@@ -14,6 +15,7 @@ import { termsMessages } from "./terms";
 export const messages = {
   ...(screenCatalog as unknown as Record<string, readonly [string, string]>),
   ...termsMessages,
+  ...bountyMessages,
   ...taskMessages,
   ...notifyMessages,
   ...inlineEditorMessages,

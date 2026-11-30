@@ -35,6 +35,7 @@ import type {
   TrafficEvidenceSnapshot,
 } from "../types";
 import { MAX_TASK_REMARK_RUNES, MAX_TASK_WORKER_COUNT } from "../types";
+import { createMockBounty } from "./bounty";
 import * as D from "./data";
 import { createMockNotifications } from "./notifications";
 import { createMockSchedules } from "./schedules";
@@ -56,6 +57,7 @@ const mockTaskCategories = structuredClone(D.taskCategories);
 const mockConversations = structuredClone(D.conversations);
 const mockNotifications = createMockNotifications();
 const mockSchedules = createMockSchedules();
+const mockBounty = createMockBounty(D);
 const mockRetests: FindingRetest[] = [];
 const mockRetestMessages: Record<number, Activity[]> = {};
 
@@ -1092,15 +1094,19 @@ export async function mockHandle<T>(method: string, rawPath: string, body?: Body
 
 function route(m: string, path: string, seg: string[], q: URLSearchParams, b: Record<string, unknown>): unknown {
   const task = q.get("task") ?? undefined;
+  const showTaskFixtures = D.hasMockTaskFixture(task);
   if (seg[0] === "tasks" && seg[2] === "files") {
-    if (!mockTasks.some((item) => item.id === seg[1] || mockTaskAssetID(item.id) === Number(seg[1])))
-      throw new Error("taskFiles.unavailable");
+    const selected = mockTasks.find((item) => item.id === seg[1] || mockTaskAssetID(item.id) === Number(seg[1]));
+    if (!selected) throw new Error("taskFiles.unavailable");
+    const hasFixture = D.hasMockTaskFixture(selected.id);
     return seg[3] === "read"
-      ? mockTaskFileRead(q.get("path") ?? "")
-      : mockTaskFiles(q.get("path") ?? "", seg[3] === "all");
+      ? mockTaskFileRead(q.get("path") ?? "", hasFixture)
+      : mockTaskFiles(q.get("path") ?? "", seg[3] === "all", hasFixture);
   }
 
   if (seg[0] === "schedules") return mockSchedules(m, path, b, new Set(mockTaskAssetIDs.values()));
+
+  if (seg[0] === "bounty") return structuredClone(mockBounty(m, seg.slice(1), q, b));
 
   if (seg[0] === "notify") return mockNotifications(m, path, q, b, D.settings);
 
@@ -1297,9 +1303,8 @@ function route(m: string, path: string, seg: string[], q: URLSearchParams, b: Re
     return { tasks: mockTasks.map(publicMockTask), active: mockActiveTask };
   }
   if (path === "/tasks" && m === "POST") {
-    let suffix = 1;
-    while (mockTasks.some((item) => item.id === `t-new-${suffix}`)) suffix++;
-    const id = `t-new-${suffix}`;
+    const numericTaskID = nextMockTaskAssetID;
+    const id = `t-new-${numericTaskID}`;
     const now = new Date();
     const profileIDs = [...((b.llm_profile_ids as number[] | undefined) ?? [])];
     const sourceTaskIDs = [...((b.source_task_ids as string[] | undefined) ?? [])];
@@ -1356,7 +1361,6 @@ function route(m: string, path: string, seg: string[], q: URLSearchParams, b: Re
     };
     reconcileMockWorkers(created);
     // Validate the attached preview schedule before mutating task state.
-    const numericTaskID = nextMockTaskAssetID;
     if (b.schedule && typeof b.schedule === "object") {
       mockSchedules(
         "POST",
@@ -1594,6 +1598,7 @@ function route(m: string, path: string, seg: string[], q: URLSearchParams, b: Re
     const index = mockTasks.findIndex((item) => item.id === id);
     if (index >= 0) mockTasks.splice(index, 1);
     mockTaskAssetIDs.delete(id);
+    mockTaskScopes.delete(id);
     deleteMockTaskAssetSources(id);
     if (numericTaskID !== undefined) {
       for (const asset of mockAssets) asset.task_ids = asset.task_ids.filter((taskID) => taskID !== numericTaskID);
@@ -1739,9 +1744,16 @@ function route(m: string, path: string, seg: string[], q: URLSearchParams, b: Re
   }
 
   // ── 覆盖度 / 覆盖图 / 资产关联（任务维度）──
-  if (seg[0] === "tasks" && seg[2] === "coverage" && seg.length === 3) return D.coverage;
-  if (seg[0] === "tasks" && seg[2] === "coverage-graph") return D.coverageGraph;
-  if (seg[0] === "tasks" && seg[2] === "asset-refs") return D.assetRefsFor(Number(q.get("asset_id") ?? 0));
+  if (seg[0] === "tasks" && seg[2] === "coverage" && seg.length === 3) {
+    if (D.hasMockTaskFixture(seg[1])) return D.coverage;
+    return { enabled: true, scope_rows: mockTaskScopes.get(seg[1])?.length ?? 0, denominator: 0, tested: 0, pct: 0, by_type: [] };
+  }
+  if (seg[0] === "tasks" && seg[2] === "coverage-graph") {
+    return D.hasMockTaskFixture(seg[1]) ? D.coverageGraph : { nodes: [], edges: [] };
+  }
+  if (seg[0] === "tasks" && seg[2] === "asset-refs") {
+    return D.hasMockTaskFixture(seg[1]) ? D.assetRefsFor(Number(q.get("asset_id") ?? 0)) : { intents: [], facts: [], findings: [] };
+  }
 
   // ── 任务测试范围（增删查）──
   if (seg[0] === "tasks" && seg[2] === "scope" && seg.length === 3 && m === "GET") {
@@ -1837,9 +1849,9 @@ function route(m: string, path: string, seg: string[], q: URLSearchParams, b: Re
   // ── 工作空间文件管理器（demo：静态示例树；写/建/删走下方写兜底 {ok:true}）──
   if (path === "/workspace/list") {
     const value = q.get("path") ?? "";
-    const taskPath = value.match(/^tasks\/[^/]+(?:\/(.*))?$/);
+    const taskPath = value.match(/^tasks\/([^/]+)(?:\/(.*))?$/);
     if (taskPath) {
-      const result = mockTaskFiles(taskPath[1] ?? "");
+      const result = mockTaskFiles(taskPath[2] ?? "", false, D.hasMockTaskFixture(taskPath[1]));
       return {
         ...result,
         path: value,
@@ -1850,7 +1862,10 @@ function route(m: string, path: string, seg: string[], q: URLSearchParams, b: Re
   }
   if (path === "/workspace/read") {
     const value = q.get("path") ?? "";
-    if (value.startsWith("tasks/")) return { ...mockTaskFileRead(value.split("/").slice(2).join("/")), path: value };
+    if (value.startsWith("tasks/")) {
+      const [, taskId, ...parts] = value.split("/");
+      return { ...mockTaskFileRead(parts.join("/"), D.hasMockTaskFixture(taskId)), path: value };
+    }
     return D.workspaceRead(value);
   }
 
@@ -2111,7 +2126,7 @@ function route(m: string, path: string, seg: string[], q: URLSearchParams, b: Re
   }
 
   // ── exploration ──
-  if (path === "/exploration/frontier") return D.frontier;
+  if (path === "/exploration/frontier") return showTaskFixtures ? D.frontier : [];
   if (path === "/exploration/findings/stats") {
     const list = mockApplyAssetScope(mockFilterFindings(q), q.get("asset_scope"));
     const vulnclasses = Array.from(new Set(mockFindings.map((f) => f.vulnclass))).sort();
@@ -2450,28 +2465,32 @@ function route(m: string, path: string, seg: string[], q: URLSearchParams, b: Re
     };
   }
   if (path === "/exploration/intents") {
+    const visible = showTaskFixtures ? mockIntents : [];
     if (q.has("page")) {
       const before = Number(q.get("before") ?? 0);
       const limit = Math.max(1, Number(q.get("limit") ?? 300));
-      let list = mockIntents;
+      let list = visible;
       if (before > 0) list = list.filter((intent) => Number(intent.id.replace(/\D/g, "") || intent.id) < before);
       return { items: list.slice(0, limit), has_more: list.length > limit };
     }
-    return mockIntents;
+    return visible;
   }
   if (path === "/exploration/tokens") {
     const selectedTask = task ? mockTasks.find((item) => item.id === task) : undefined;
     return {
-      workers: D.tokenWorkers,
-      sessions: D.tokenSessions,
-      total: selectedTask?.tokens ?? D.tokenTotal,
+      workers: showTaskFixtures ? D.tokenWorkers : [],
+      sessions: showTaskFixtures ? D.tokenSessions : [],
+      total: selectedTask?.tokens ?? (showTaskFixtures ? D.tokenTotal : {
+        input_tokens: 0, output_tokens: 0, cache_read_tokens: 0, cache_write_tokens: 0,
+      }),
     };
   }
-  if (path === "/exploration/graph") return D.explorationGraph;
+  if (path === "/exploration/graph") return showTaskFixtures ? D.explorationGraph : { nodes: [], edges: [] };
   // 播报板:和后端 /exploration/nodes 同语义 —— 按创建顺序(mock 里用 ts + id)分页,
   // 并带上这一页涉及的边与边另一端的节点。
   if (path === "/exploration/nodes") {
-    const all = D.explorationGraph.nodes;
+    const graph = showTaskFixtures ? D.explorationGraph : { nodes: [], edges: [] };
+    const all = graph.nodes;
     const kinds = new Set((q.get("kind") ?? "").split(",").filter(Boolean));
     const states = new Set((q.get("state") ?? "").split(",").filter(Boolean));
     const needle = (q.get("q") ?? "").trim().toLowerCase();
@@ -2493,7 +2512,7 @@ function route(m: string, path: string, seg: string[], q: URLSearchParams, b: Re
       });
     const items = matched.slice((page - 1) * size, page * size);
     const onPage = new Set(items.map((n) => n.id));
-    const edges = D.explorationGraph.edges.filter((e) => onPage.has(e.src) || onPage.has(e.dst));
+    const edges = graph.edges.filter((e) => onPage.has(e.src) || onPage.has(e.dst));
     const refs: Record<string, (typeof all)[number]> = {};
     for (const e of edges) {
       for (const id of [e.src, e.dst]) {
@@ -2513,22 +2532,26 @@ function route(m: string, path: string, seg: string[], q: URLSearchParams, b: Re
   if (path === "/exploration/activity" && seg.length === 2) {
     const since = Number(q.get("since") ?? 0);
     const limit = Math.max(1, Number(q.get("limit") ?? 300));
-    const items = mockActivity.filter((item) => item.seq > since).slice(0, limit);
+    const items = showTaskFixtures ? mockActivity.filter((item) => item.seq > since).slice(0, limit) : [];
     return { items, cursor: items.length ? items[items.length - 1].seq : since };
   }
   if (seg[0] === "exploration" && seg[1] === "activity" && seg.length === 3) {
-    const a = mockActivity.find((x) => x.seq === Number(seg[2]));
+    const a = showTaskFixtures ? mockActivity.find((x) => x.seq === Number(seg[2])) : undefined;
     return { detail: a?.detail ?? a?.summary ?? "" };
   }
   if (path === "/tokens/daily") return D.dailyTokens;
   if (path === "/tokens/conversations") return D.convTokens;
 
   // ── traffic / audit / settings ──
-  if (path === "/audit") return D.audit;
+  if (path === "/audit") return showTaskFixtures ? D.audit : { entries: [], attributions: {} };
   if (path === "/traffic" && m === "DELETE") return { deleted: 0 };
   if (path === "/traffic/hosts" && m === "DELETE") return { deleted: (b.hosts as unknown[])?.length ?? 0 };
-  if (path === "/traffic/hosts") return { hosts: D.trafficHosts };
-  if (path === "/traffic") return D.traffic;
+  if (path === "/traffic/hosts") return { hosts: D.hasMockTaskFixture(q.get("task_id") ?? undefined) ? D.trafficHosts : [] };
+  if (path === "/traffic") {
+    return D.hasMockTaskFixture(q.get("task_id") ?? undefined)
+      ? D.traffic
+      : { enabled: true, count: 0, total: 0, page: Number(q.get("page") ?? 0), size: Number(q.get("size") ?? 100), exchanges: [] };
+  }
   if (path === "/traffic/exchange") return D.trafficDetail;
   if (path === "/settings" && m === "GET") return D.settings;
   if (path === "/settings" && m === "PUT") {
@@ -2918,4 +2941,7 @@ function route(m: string, path: string, seg: string[], q: URLSearchParams, b: Re
     : {};
 }
 
+// Re-exported here so api.ts keeps depending on the mock handler facade only,
+// instead of importing the full mock dataset module at runtime.
+export { hasMockTaskFixture } from "./data";
 export { mockTaskFileURL } from "./task-files";
