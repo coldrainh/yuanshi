@@ -5,11 +5,12 @@ License: GNU Affero General Public License v3.0 (AGPL-3.0)
 
 Vendored packages (non-test source only):
   model, detect, payload, config, block, fingerprint, httpx, crawler,
-  verify, scanner, report
+  verify, scanner, report, testapp (test fixture, used by the integration
+  tests in scan_integration_test.go / scan_dom_integration_test.go).
 
 Excluded (functionality that overlaps with ARTEX's own capabilities):
   passive (subdomain/archive asset collection), hosts, web (UI),
-  engine (top-level orchestration), testapp (test fixture).
+  engine (top-level orchestration).
 
 The top-level orchestration was reimplemented in scan.go (package rscan)
 to drop the passive asset-collection phase and expose a library-style
