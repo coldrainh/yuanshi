@@ -36,6 +36,9 @@ Thumbs.db
 # claude code local state
 .claude/
 
+# WorkBuddy 本地会话与记忆（仅本机，不入库）
+/.workbuddy/
+
 # 内嵌前端的单二进制产物
 /artex
 # 一键更新在可执行文件旁留下的中间产物（暂存件 / 备份 / 失败版本 / 升级标记）
