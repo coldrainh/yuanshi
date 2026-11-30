@@ -26,8 +26,9 @@ type Database struct {
 
 // Config is the on-disk config file shape.
 type Config struct {
-	Database Database `json:"database"`
-	SkillDir string   `json:"skill_dir"`
+	Database    Database `json:"database"`
+	SkillDir    string   `json:"skill_dir"`
+	AccessToken string   `json:"access_token"`
 }
 
 // BaseDir is the directory that anchors all runtime artifacts (config.json and
@@ -146,6 +147,21 @@ func PostgresDSN() (dsn, source string, err error) {
 		return db.buildDSN(), "配置文件 " + Path() + " (database 字段)", nil
 	}
 	return "", "", fmt.Errorf("未找到数据库配置：环境变量 ARTEX_PG_DSN 未设置，且配置文件 %s 未提供 database（dsn 或 host/user/dbname）。请创建该配置文件或设置环境变量后重试", Path())
+}
+
+// AccessToken resolves the access-gate token with precedence:
+//
+//	env ARTEX_ACCESS_TOKEN  >  config file (access_token)
+//
+// An empty result means the gate is disabled: every request is served normally,
+// which keeps the default behaviour backwards-compatible. A non-empty token arms
+// the outermost HTTP gate — requests that do not present it get an anonymous 404
+// so network-mapping scanners cannot fingerprint the ARTEX instance.
+func AccessToken() string {
+	if v := strings.TrimSpace(os.Getenv("ARTEX_ACCESS_TOKEN")); v != "" {
+		return v
+	}
+	return strings.TrimSpace(Load().AccessToken)
 }
 
 func (d Database) buildDSN() string {

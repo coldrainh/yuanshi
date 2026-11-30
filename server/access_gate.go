@@ -1,0 +1,101 @@
+package server
+
+import (
+	"crypto/subtle"
+	"net/http"
+	"strings"
+	"time"
+)
+
+// 防测绘「敲门」门卫。ARTEX 部署到公网（或可被测绘的内网）后，Shodan / FOFA /
+// Censys / 夸克 等引擎会扫描端口、抓首页与 /api/health 之类的响应来给服务打指纹。
+// 这道门卫挡在最外层：未携带正确访问令牌的请求，一律得到一个无指纹的 404 ——
+// 不返回 401、不设置 WWW-Authenticate 或任何 X-Artex-* 头，让扫描器以为这里没有
+// 值得记录的 Web 服务，从而不会把该实例标记进测绘库、也不会被针对性探测。
+//
+// 令牌来源（见 config.AccessToken）：环境变量 ARTEX_ACCESS_TOKEN，或 config.json
+// 的 access_token。二者都为空时门卫关闭，行为与之前完全一致。
+const (
+	accessTokenCookie = "artex_access_token"
+	accessTokenHeader = "X-Artex-Access-Token"
+	accessTokenQuery  = "access_token"
+	accessTokenTTL    = 12 * time.Hour
+)
+
+// SetAccessToken arms the anti-mapping gate with the given token. Called once at
+// startup, before the server begins serving. An empty token keeps the gate
+// disabled (default, backwards-compatible).
+func (s *Server) SetAccessToken(token string) {
+	s.accessToken = strings.TrimSpace(token)
+}
+
+// requireAccessToken wraps the whole server (frontend, /api/*, /mcp). When no
+// token is configured it is a transparent pass-through.
+func (s *Server) requireAccessToken(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		token := s.accessToken
+		if token == "" {
+			next.ServeHTTP(w, r)
+			return
+		}
+		w.Header().Set("Cache-Control", "no-store")
+
+		// 已通过 cookie 或 header 敲门成功。
+		if validAccessTokenCookie(r, token) || accessTokenEqual(r.Header.Get(accessTokenHeader), token) {
+			next.ServeHTTP(w, r)
+			return
+		}
+
+		// 首次敲门：浏览器地址栏带 ?access_token=…。验证通过后下发 HttpOnly
+		// cookie 并重定向去掉令牌，避免令牌残留在地址栏、浏览器历史与反向代理
+		// 的访问日志里。
+		if accessTokenEqual(r.URL.Query().Get(accessTokenQuery), token) {
+			s.setAccessCookie(w, r)
+			http.Redirect(w, r, stripAccessQuery(r), http.StatusFound)
+			return
+		}
+
+		// 无令牌 → 无指纹 404。Content-Type/正文与标准 net/http NotFound 一致，
+		// 不夹带任何可识别 ARTEX 的信息。
+		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+		w.WriteHeader(http.StatusNotFound)
+		_, _ = w.Write([]byte("404 page not found\n"))
+	})
+}
+
+// accessTokenEqual compares two tokens in constant time (after a length check,
+// which is not secret), so a remote client cannot time the comparison to guess
+// the token byte by byte.
+func accessTokenEqual(a, b string) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	return subtle.ConstantTimeCompare([]byte(a), []byte(b)) == 1
+}
+
+func validAccessTokenCookie(r *http.Request, token string) bool {
+	c, err := r.Cookie(accessTokenCookie)
+	return err == nil && accessTokenEqual(c.Value, token)
+}
+
+func (s *Server) setAccessCookie(w http.ResponseWriter, r *http.Request) {
+	http.SetCookie(w, &http.Cookie{
+		Name:     accessTokenCookie,
+		Value:    s.accessToken,
+		Path:     "/",
+		HttpOnly: true,
+		Secure:   r.TLS != nil || strings.EqualFold(r.Header.Get("X-Forwarded-Proto"), "https"),
+		SameSite: http.SameSiteLaxMode,
+		MaxAge:   int(accessTokenTTL.Seconds()),
+	})
+}
+
+// stripAccessQuery returns the request path/query with the access token removed,
+// used as the Location of the post-gate redirect.
+func stripAccessQuery(r *http.Request) string {
+	u := *r.URL
+	q := u.Query()
+	q.Del(accessTokenQuery)
+	u.RawQuery = q.Encode()
+	return u.String()
+}

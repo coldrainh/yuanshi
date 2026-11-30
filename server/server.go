@@ -56,6 +56,11 @@ type Server struct {
 	jwtKey    []byte // HS256 signing key loaded from / generated into dataDir/jwt.key
 	basicAuth basicAuthGate
 
+	// accessToken arms the outermost anti-mapping gate (see access_gate.go).
+	// Empty disables it. Set once at startup from config.AccessToken(), read-only
+	// thereafter.
+	accessToken string
+
 	// mcpStoreOverride replaces the PostgreSQL-backed MCP server store in tests.
 	mcpStoreOverride mcpStore
 	// mcpCreateMu serializes MCP task creation so a token's quota check and the
@@ -1191,7 +1196,8 @@ func (s *Server) Handler() http.Handler {
 	top := http.NewServeMux()
 	top.HandleFunc(mcpEndpointPath, s.serveMCP)
 	top.Handle("/", s.requireBasicAuth(root))
-	return top
+	// 防测绘门卫放在最外层，覆盖前端、/api/* 与 /mcp。未配置令牌时是透明直通。
+	return s.requireAccessToken(top)
 }
 
 // --- handlers ---

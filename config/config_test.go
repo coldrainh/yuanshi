@@ -6,6 +6,31 @@ import (
 	"testing"
 )
 
+func TestAccessTokenPrecedence(t *testing.T) {
+	dir := t.TempDir()
+	cfgPath := filepath.Join(dir, "config.json")
+	os.WriteFile(cfgPath, []byte(`{"access_token":"from-file-token"}`), 0o644)
+	t.Setenv("ARTEX_CONFIG", cfgPath)
+
+	// env wins over config file
+	t.Setenv("ARTEX_ACCESS_TOKEN", "from-env-token")
+	if got := AccessToken(); got != "from-env-token" {
+		t.Fatalf("env should win, got %q", got)
+	}
+
+	// no env → config file
+	t.Setenv("ARTEX_ACCESS_TOKEN", "")
+	if got := AccessToken(); got != "from-file-token" {
+		t.Fatalf("file should be used, got %q", got)
+	}
+
+	// neither → empty (gate disabled)
+	t.Setenv("ARTEX_CONFIG", filepath.Join(dir, "nope.json"))
+	if got := AccessToken(); got != "" {
+		t.Fatalf("missing config should be empty, got %q", got)
+	}
+}
+
 func TestPostgresDSNPrecedence(t *testing.T) {
 	dir := t.TempDir()
 	cfgPath := filepath.Join(dir, "config.json")

@@ -122,6 +122,12 @@ func run() int {
 	log.Printf("[config] skill 目录: %s", skillDir)
 	srv := server.New(ctx, mgr, skillDir, *dataDir, config.BaseDir())
 	defer srv.Close()
+	// 防测绘访问令牌门卫（环境变量 ARTEX_ACCESS_TOKEN / config.json access_token）。
+	// 未配置时门卫透明关闭。
+	if token := config.AccessToken(); token != "" {
+		srv.SetAccessToken(token)
+		log.Printf("[config] 已启用访问令牌门卫（防测绘）：请求需携带 access_token，否则返回无指纹 404")
+	}
 	httpSrv := &http.Server{
 		Addr:              *addr,
 		Handler:           srv.Handler(),
