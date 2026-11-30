@@ -1,0 +1,2937 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ARTEX 赏金项目设计 · 优化版原型 (v2)</title>
+<style>
+  :root {
+    color-scheme: light dark;
+    --bg-canvas: #f5f6f8;
+    --bg-sidebar: #fafafa;
+    --bg-surface: #ffffff;
+    --bg-subtle: #f4f5f7;
+    --bg-hover: #eceef2;
+    --bg-active: #e8eaef;
+    --text-primary: #14161a;
+    --text-secondary: #5e646e;
+    --text-muted: #828894;
+    --border: #e3e6ec;
+    --border-strong: #cdd2dc;
+    --action-bg: #18181b;
+    --action-fg: #ffffff;
+    --focus-ring: #2563eb;
+    --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.05);
+    --shadow-lg: -12px 0 32px rgba(15, 23, 42, 0.12);
+    --green-fg: #0b7a53;
+    --green-bg: #eaf8f2;
+    --green-bd: #bce7d5;
+    --amber-fg: #9a5404;
+    --amber-bg: #fff6e6;
+    --amber-bd: #f3d7a4;
+    --blue-fg: #1d57b8;
+    --blue-bg: #eef4ff;
+    --blue-bd: #c6dafe;
+    --red-fg: #c62828;
+    --red-bg: #fef1f1;
+    --red-bd: #f8c8c8;
+    --neutral-fg: #525864;
+    --neutral-bg: #f3f4f6;
+    --neutral-bd: #dfe2e8;
+    --radius-sm: 6px;
+    --radius-md: 8px;
+    --radius-lg: 12px;
+    --radius-xl: 16px;
+  }
+
+  :root[data-theme="dark"] {
+    color-scheme: dark;
+    --bg-canvas: #0f1013;
+    --bg-sidebar: #16181d;
+    --bg-surface: #1b1d23;
+    --bg-subtle: #22252d;
+    --bg-hover: #292d37;
+    --bg-active: #2e333f;
+    --text-primary: #f2f4f7;
+    --text-secondary: #a1a8b5;
+    --text-muted: #78808e;
+    --border: #2c303a;
+    --border-strong: #3c4250;
+    --action-bg: #f4f5f7;
+    --action-fg: #14161a;
+    --focus-ring: #60a5fa;
+    --shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.35);
+    --shadow-lg: -14px 0 36px rgba(0, 0, 0, 0.45);
+    --green-fg: #6ee7b7;
+    --green-bg: #173329;
+    --green-bd: #285645;
+    --amber-fg: #fcd34d;
+    --amber-bg: #362916;
+    --amber-bd: #5a4424;
+    --blue-fg: #93c5fd;
+    --blue-bg: #1b2a44;
+    --blue-bd: #2f4873;
+    --red-fg: #fca5a5;
+    --red-bg: #3b1c20;
+    --red-bd: #632e35;
+    --neutral-fg: #b4bac5;
+    --neutral-bg: #252831;
+    --neutral-bd: #363b47;
+  }
+
+  *, *::before, *::after { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+
+  html, body {
+    margin: 0;
+    padding: 0;
+    background: var(--bg-canvas);
+    color: var(--text-primary);
+    font: 14px/1.5 -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", "Segoe UI", system-ui, sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  button, input, select, textarea {
+    font: inherit;
+    color: inherit;
+  }
+
+  button { cursor: pointer; }
+  button:disabled { cursor: not-allowed; opacity: 0.48; }
+
+  :is(button, input, select, textarea, a):focus-visible {
+    outline: 2px solid var(--focus-ring);
+    outline-offset: 2px;
+  }
+
+  h1, h2, h3, h4, p { margin: 0; }
+  svg { width: 16px; height: 16px; flex: 0 0 auto; display: block; }
+  code {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 12px;
+    background: var(--bg-subtle);
+    padding: 1px 5px;
+    border-radius: 4px;
+    overflow-wrap: anywhere;
+  }
+
+  .app-frame {
+    max-width: 1440px;
+    margin: 16px auto;
+    padding: 0 16px;
+  }
+
+  .ab-shell {
+    display: grid;
+    grid-template-columns: 224px minmax(0, 1fr);
+    min-height: calc(100vh - 32px);
+    background: var(--bg-sidebar);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-xl);
+    padding: 8px;
+    gap: 8px;
+    box-shadow: var(--shadow-sm);
+  }
+
+  /* Sidebar */
+  .ab-sidebar {
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    padding: 10px 8px;
+    gap: 16px;
+  }
+
+  .ab-brand {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 2px 8px 14px;
+    border-bottom: 1px solid var(--border);
+    margin-bottom: 12px;
+  }
+
+  .ab-brand-left {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-size: 16px;
+    font-weight: 700;
+    letter-spacing: -0.01em;
+  }
+
+  .ab-brand-ver {
+    font-size: 11px;
+    font-weight: 500;
+    color: var(--text-muted);
+    background: var(--bg-subtle);
+    border: 1px solid var(--border);
+    padding: 1px 6px;
+    border-radius: 99px;
+  }
+
+  .ab-nav { display: grid; gap: 4px; }
+  .ab-nav-label {
+    padding: 4px 10px;
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--text-muted);
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+  }
+
+  .ab-nav-btn {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    min-height: 36px;
+    padding: 6px 10px;
+    border: 0;
+    border-radius: var(--radius-md);
+    background: transparent;
+    color: var(--text-secondary);
+    text-align: left;
+    transition: background-color 0.12s ease, color 0.12s ease;
+  }
+
+  .ab-nav-btn:hover {
+    background: var(--bg-hover);
+    color: var(--text-primary);
+  }
+
+  .ab-nav-btn[aria-current="page"] {
+    background: var(--bg-active);
+    color: var(--text-primary);
+    font-weight: 600;
+  }
+
+  .ab-nav-left {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    min-width: 0;
+  }
+
+  .ab-nav-group-head {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    padding: 6px 10px 4px;
+    color: var(--text-primary);
+    font-weight: 600;
+    font-size: 13px;
+  }
+
+  .ab-nav-sub {
+    display: grid;
+    gap: 2px;
+    margin-left: 16px;
+    padding-left: 10px;
+    border-left: 1px solid var(--border);
+  }
+
+  .ab-nav-sub .ab-nav-btn {
+    min-height: 32px;
+    font-size: 13px;
+  }
+
+  .ab-nav-count {
+    font-size: 11px;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    padding: 1px 6px;
+    border-radius: 99px;
+    background: var(--bg-surface);
+    border: 1px solid var(--border);
+    color: var(--text-secondary);
+  }
+
+  .ab-nav-count.is-warn {
+    background: var(--amber-bg);
+    border-color: var(--amber-bd);
+    color: var(--amber-fg);
+  }
+
+  .ab-health-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    flex: 0 0 auto;
+  }
+  .ab-health-dot.is-amber { background: #d97706; }
+  .ab-health-dot.is-green { background: #10b981; }
+  .ab-health-dot.is-muted { background: var(--text-muted); }
+
+  .ab-sidebar-foot {
+    padding: 10px;
+    border-radius: var(--radius-md);
+    background: var(--bg-surface);
+    border: 1px solid var(--border);
+    font-size: 12px;
+    color: var(--text-secondary);
+    display: grid;
+    gap: 6px;
+  }
+
+  .ab-sidebar-foot strong {
+    color: var(--text-primary);
+    font-size: 12px;
+  }
+
+  /* Main window */
+  .ab-window {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    background: var(--bg-surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    overflow: hidden;
+  }
+
+  .ab-window-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    min-height: 50px;
+    padding: 8px 20px;
+    border-bottom: 1px solid var(--border);
+    background: var(--bg-surface);
+  }
+
+  .ab-path {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    font-size: 13px;
+    color: var(--text-muted);
+    flex-wrap: wrap;
+  }
+  .ab-path strong { color: var(--text-primary); font-weight: 600; }
+
+  .ab-topbar-right {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+
+  .ab-pill-meta {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 3px 9px;
+    border-radius: var(--radius-sm);
+    background: var(--bg-subtle);
+    border: 1px solid var(--border);
+    color: var(--text-secondary);
+    font-size: 12px;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .ab-stage {
+    position: relative;
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+
+  .ab-view {
+    padding: 22px 24px 28px;
+  }
+
+  .ab-heading {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    flex-wrap: wrap;
+    gap: 12px;
+    margin-bottom: 16px;
+  }
+
+  .ab-heading-text h1 {
+    font-size: 22px;
+    font-weight: 650;
+    line-height: 1.3;
+    letter-spacing: -0.01em;
+  }
+
+  .ab-heading-sub {
+    margin-top: 3px;
+    font-size: 13px;
+    color: var(--text-secondary);
+  }
+
+  .ab-actions {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  /* Buttons & Inputs */
+  .ab-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    min-height: 34px;
+    padding: 5px 12px;
+    border: 1px solid var(--border-strong);
+    border-radius: var(--radius-md);
+    background: var(--bg-surface);
+    color: var(--text-primary);
+    font-size: 13px;
+    font-weight: 500;
+    white-space: nowrap;
+    transition: background-color 0.12s ease, border-color 0.12s ease, opacity 0.12s ease;
+  }
+  .ab-btn:hover:not(:disabled) { background: var(--bg-subtle); }
+
+  .ab-btn.is-primary {
+    background: var(--action-bg);
+    color: var(--action-fg);
+    border-color: var(--action-bg);
+  }
+  .ab-btn.is-primary:hover:not(:disabled) { opacity: 0.88; }
+
+  .ab-btn.is-ghost {
+    border-color: transparent;
+    background: transparent;
+    color: var(--text-secondary);
+  }
+  .ab-btn.is-ghost:hover:not(:disabled) {
+    background: var(--bg-subtle);
+    color: var(--text-primary);
+  }
+
+  .ab-btn.is-sm {
+    min-height: 29px;
+    padding: 3px 9px;
+    font-size: 12px;
+  }
+
+  .ab-btn.is-icon {
+    width: 34px;
+    padding: 0;
+  }
+
+  .is-spinning {
+    animation: ab-spin 0.8s linear infinite;
+  }
+  @keyframes ab-spin {
+    from { transform: rotate(0deg); }
+    to { transform: rotate(360deg); }
+  }
+
+  /* Quick tabs */
+  .ab-quick-tabs {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-bottom: 12px;
+  }
+
+  .ab-qtab {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 32px;
+    padding: 4px 11px;
+    border: 1px solid var(--border);
+    border-radius: 99px;
+    background: var(--bg-surface);
+    color: var(--text-secondary);
+    font-size: 13px;
+    transition: all 0.12s ease;
+  }
+  .ab-qtab:hover { background: var(--bg-subtle); color: var(--text-primary); }
+  .ab-qtab[aria-pressed="true"] {
+    background: var(--action-bg);
+    border-color: var(--action-bg);
+    color: var(--action-fg);
+    font-weight: 500;
+  }
+  .ab-qtab-num {
+    font-size: 11px;
+    font-variant-numeric: tabular-nums;
+    opacity: 0.82;
+  }
+
+  /* Card & Filter toolbar */
+  .ab-paper {
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    background: var(--bg-surface);
+    overflow: hidden;
+  }
+
+  .ab-filter-box {
+    border-bottom: 1px solid var(--border);
+    background: var(--bg-surface);
+  }
+
+  .ab-tools {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+    padding: 12px 14px;
+  }
+
+  .ab-extra-filters {
+    padding-top: 0;
+    border-top: 1px dashed var(--border);
+    padding-top: 10px;
+    margin-top: -2px;
+  }
+
+  .ab-search {
+    position: relative;
+    flex: 1 1 220px;
+    max-width: 300px;
+  }
+  .ab-search svg {
+    position: absolute;
+    left: 10px;
+    top: 9px;
+    color: var(--text-muted);
+    pointer-events: none;
+  }
+  .ab-input, .ab-select {
+    min-height: 34px;
+    border: 1px solid var(--border-strong);
+    border-radius: var(--radius-md);
+    background: var(--bg-surface);
+    color: var(--text-primary);
+    font-size: 13px;
+  }
+  .ab-search .ab-input {
+    width: 100%;
+    padding: 5px 10px 5px 32px;
+  }
+  .ab-select {
+    padding: 4px 10px;
+  }
+
+  /* Table */
+  .ab-table-wrap { overflow-x: auto; }
+  table.ab-list {
+    width: 100%;
+    border-collapse: collapse;
+    min-width: 760px;
+  }
+  .ab-list thead th {
+    padding: 9px 12px;
+    background: var(--bg-subtle);
+    color: var(--text-muted);
+    font-size: 12px;
+    font-weight: 600;
+    text-align: left;
+    white-space: nowrap;
+    border-bottom: 1px solid var(--border);
+  }
+  .ab-list tbody tr {
+    border-bottom: 1px solid var(--border);
+    transition: background-color 0.1s ease;
+  }
+  .ab-list tbody tr:last-child { border-bottom: 0; }
+  .ab-list tbody tr.is-clickable { cursor: pointer; }
+  .ab-list tbody tr:hover { background: var(--bg-subtle); }
+  .ab-list tbody tr.is-inactive th,
+  .ab-list tbody tr.is-inactive td:not(:last-child) { opacity: 0.68; }
+
+  .ab-list tbody th,
+  .ab-list tbody td {
+    padding: 11px 12px;
+    vertical-align: middle;
+    font-weight: 400;
+    text-align: left;
+  }
+  .ab-list :is(th, td):first-child { padding-left: 16px; }
+  .ab-list :is(th, td):last-child { padding-right: 16px; }
+  .ab-list .ab-end { text-align: right; }
+
+  .ab-cell-title {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-weight: 600;
+    font-size: 14px;
+    color: var(--text-primary);
+  }
+  .ab-cell-sub {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-top: 3px;
+    font-size: 12px;
+    color: var(--text-muted);
+  }
+  .ab-cell-id {
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 11px;
+    color: var(--text-muted);
+  }
+
+  .ab-stack { display: grid; gap: 4px; justify-items: start; }
+  .ab-inline-badges { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; }
+
+  .ab-reward {
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    font-size: 13px;
+  }
+  .ab-reward.is-muted {
+    font-weight: 400;
+    color: var(--text-muted);
+  }
+
+  .ab-time {
+    font-size: 12px;
+    color: var(--text-muted);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+
+  /* Badges */
+  .ab-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 2px 8px;
+    border-radius: 6px;
+    border: 1px solid var(--neutral-bd);
+    background: var(--neutral-bg);
+    color: var(--neutral-fg);
+    font-size: 12px;
+    line-height: 1.4;
+    white-space: nowrap;
+  }
+  .ab-badge::before {
+    content: "";
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: currentColor;
+    flex: 0 0 auto;
+  }
+  .ab-badge.no-dot::before { display: none; }
+  .ab-badge.is-green { background: var(--green-bg); border-color: var(--green-bd); color: var(--green-fg); }
+  .ab-badge.is-amber { background: var(--amber-bg); border-color: var(--amber-bd); color: var(--amber-fg); }
+  .ab-badge.is-blue { background: var(--blue-bg); border-color: var(--blue-bd); color: var(--blue-fg); }
+  .ab-badge.is-red { background: var(--red-bg); border-color: var(--red-bd); color: var(--red-fg); }
+
+  .ab-row-actions {
+    display: flex;
+    justify-content: flex-end;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .ab-list-foot {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 10px;
+    padding: 10px 16px;
+    border-top: 1px solid var(--border);
+    background: var(--bg-subtle);
+    font-size: 12px;
+    color: var(--text-secondary);
+  }
+
+  .ab-empty {
+    padding: 40px 16px;
+    text-align: center;
+    color: var(--text-muted);
+    display: grid;
+    gap: 10px;
+    justify-items: center;
+  }
+
+  /* Settings */
+  .ab-platform-tabs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    padding: 12px 16px;
+    border-bottom: 1px solid var(--border);
+    background: var(--bg-subtle);
+  }
+
+  .ab-ptab {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 7px 14px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+    background: var(--bg-surface);
+    color: var(--text-secondary);
+    font-size: 13px;
+    font-weight: 500;
+  }
+  .ab-ptab:hover { color: var(--text-primary); border-color: var(--border-strong); }
+  .ab-ptab[aria-pressed="true"] {
+    border-color: var(--action-bg);
+    color: var(--text-primary);
+    font-weight: 600;
+    box-shadow: 0 0 0 1px var(--action-bg);
+  }
+
+  .ab-settings-body {
+    padding: 20px;
+    display: grid;
+    gap: 18px;
+  }
+
+  .ab-status-grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 12px;
+    padding: 14px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+    background: var(--bg-subtle);
+  }
+
+  .ab-stat-item dt {
+    font-size: 12px;
+    color: var(--text-muted);
+    margin-bottom: 4px;
+  }
+  .ab-stat-item dd {
+    margin: 0;
+    font-weight: 500;
+    font-size: 13px;
+  }
+
+  .ab-alert {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 11px 14px;
+    border-radius: var(--radius-md);
+    border: 1px solid var(--amber-bd);
+    background: var(--amber-bg);
+    color: var(--amber-fg);
+    font-size: 13px;
+  }
+  .ab-alert.is-blue {
+    border-color: var(--blue-bd);
+    background: var(--blue-bg);
+    color: var(--blue-fg);
+  }
+  .ab-alert.is-red {
+    border-color: var(--red-bd);
+    background: var(--red-bg);
+    color: var(--red-fg);
+  }
+  .ab-alert-content {
+    display: flex;
+    align-items: flex-start;
+    gap: 9px;
+    line-height: 1.45;
+  }
+
+  .ab-cred-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 14px;
+  }
+
+  .ab-field {
+    display: grid;
+    gap: 6px;
+    min-width: 0;
+  }
+  .ab-field label, .ab-field .ab-label {
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--text-primary);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .ab-req { color: var(--red-fg); font-weight: 600; margin-left: 2px; }
+  .ab-opt { color: var(--text-muted); font-weight: 400; font-size: 12px; }
+  .ab-hint { font-size: 12px; color: var(--text-secondary); }
+
+  .ab-field input,
+  .ab-field select,
+  .ab-field textarea {
+    width: 100%;
+    padding: 8px 10px;
+    border: 1px solid var(--border-strong);
+    border-radius: var(--radius-md);
+    background: var(--bg-surface);
+    color: var(--text-primary);
+    font-size: 13px;
+  }
+  .ab-field textarea {
+    min-height: 60px;
+    resize: vertical;
+    line-height: 1.5;
+  }
+
+  .ab-secret-wrap {
+    position: relative;
+    display: flex;
+    align-items: center;
+  }
+  .ab-secret-wrap input {
+    padding-right: 38px;
+  }
+  .ab-eye-btn {
+    position: absolute;
+    right: 6px;
+    border: 0;
+    background: transparent;
+    color: var(--text-muted);
+    width: 28px;
+    height: 28px;
+    border-radius: 6px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .ab-eye-btn:hover { background: var(--bg-subtle); color: var(--text-primary); }
+
+  /* Drawer Overlay */
+  .ab-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 40;
+    display: flex;
+    justify-content: flex-end;
+  }
+  .ab-backdrop {
+    position: absolute;
+    inset: 0;
+    background: rgba(10, 12, 16, 0.45);
+    backdrop-filter: blur(2px);
+  }
+  .ab-drawer {
+    position: relative;
+    z-index: 1;
+    width: min(600px, 100vw);
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    background: var(--bg-surface);
+    border-left: 1px solid var(--border);
+    box-shadow: var(--shadow-lg);
+  }
+  .ab-drawer-head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 18px 22px 14px;
+    border-bottom: 1px solid var(--border);
+  }
+  .ab-drawer-kicker {
+    font-size: 12px;
+    color: var(--text-muted);
+    margin-bottom: 4px;
+  }
+  .ab-drawer-head h2 {
+    font-size: 19px;
+    font-weight: 650;
+    line-height: 1.3;
+    overflow-wrap: anywhere;
+  }
+  .ab-drawer-tabs {
+    display: flex;
+    gap: 18px;
+    padding: 0 22px;
+    border-bottom: 1px solid var(--border);
+    background: var(--bg-surface);
+  }
+  .ab-drawer-tabs button {
+    padding: 10px 2px;
+    border: 0;
+    border-bottom: 2px solid transparent;
+    background: transparent;
+    color: var(--text-secondary);
+    font-size: 13px;
+    font-weight: 500;
+  }
+  .ab-drawer-tabs button[aria-selected="true"] {
+    border-bottom-color: var(--action-bg);
+    color: var(--text-primary);
+    font-weight: 600;
+  }
+  .ab-drawer-body {
+    flex: 1 1 auto;
+    overflow-y: auto;
+    padding: 18px 22px 24px;
+    display: grid;
+    align-content: start;
+    gap: 18px;
+  }
+  .ab-drawer-foot {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 8px;
+    padding: 12px 22px;
+    border-top: 1px solid var(--border);
+    background: var(--bg-subtle);
+  }
+  .ab-drawer-foot-right {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-left: auto;
+  }
+
+  /* Detail sections inside drawer */
+  .ab-summary-strip {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px;
+  }
+  .ab-summary-card {
+    padding: 10px 12px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+    background: var(--bg-subtle);
+    display: grid;
+    gap: 4px;
+  }
+  .ab-summary-card span { font-size: 11px; color: var(--text-muted); }
+  .ab-summary-card strong { font-size: 13px; font-weight: 600; }
+
+  .ab-detail-group {
+    display: grid;
+    gap: 10px;
+    padding-top: 14px;
+    border-top: 1px solid var(--border);
+  }
+  .ab-detail-group:first-child { padding-top: 0; border-top: 0; }
+  .ab-detail-group-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .ab-detail-group h3 { font-size: 13px; font-weight: 650; color: var(--text-primary); }
+
+  .ab-facts {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px 16px;
+    margin: 0;
+  }
+  .ab-facts > div { min-width: 0; }
+  .ab-facts dt { font-size: 12px; color: var(--text-muted); margin-bottom: 2px; }
+  .ab-facts dd { margin: 0; font-size: 13px; overflow-wrap: anywhere; }
+  .ab-facts .is-wide { grid-column: 1 / -1; }
+
+  .ab-policy-box {
+    padding: 11px 13px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+    background: var(--bg-subtle);
+    font-size: 13px;
+    line-height: 1.6;
+    white-space: pre-wrap;
+  }
+
+  /* Scope filter & items */
+  .ab-scope-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .ab-scope-pills { display: flex; flex-wrap: wrap; gap: 5px; }
+  .ab-scope-list, .ab-change-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    gap: 8px;
+  }
+  .ab-scope-card, .ab-change-card {
+    padding: 11px 13px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+    background: var(--bg-surface);
+    display: grid;
+    gap: 7px;
+  }
+  .ab-scope-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  .ab-scope-target {
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 13px;
+    font-weight: 600;
+    overflow-wrap: anywhere;
+  }
+  .ab-scope-meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 10px;
+    font-size: 12px;
+    color: var(--text-secondary);
+  }
+
+  /* Preview box in task creation */
+  .ab-scope-preview {
+    display: grid;
+    gap: 10px;
+    padding: 12px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+    background: var(--bg-subtle);
+  }
+  .ab-tag-list {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
+  }
+  .ab-tag {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 2px 8px;
+    border-radius: 5px;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 12px;
+    border: 1px solid var(--border);
+    background: var(--bg-surface);
+  }
+  .ab-tag.is-in { border-color: var(--green-bd); color: var(--green-fg); background: var(--green-bg); }
+  .ab-tag.is-out { border-color: var(--red-bd); color: var(--red-fg); background: var(--red-bg); }
+
+  .ab-form { display: grid; gap: 14px; }
+  .ab-form-box {
+    padding: 12px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+    background: var(--bg-subtle);
+    display: grid;
+    gap: 10px;
+  }
+
+  /* Toast */
+  .ab-toast-wrap {
+    position: fixed;
+    right: 20px;
+    bottom: 20px;
+    z-index: 60;
+    display: grid;
+    gap: 8px;
+    max-width: min(380px, calc(100vw - 32px));
+    pointer-events: none;
+  }
+  .ab-toast {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    padding: 10px 14px;
+    border-radius: var(--radius-md);
+    background: var(--bg-surface);
+    color: var(--text-primary);
+    border: 1px solid var(--border-strong);
+    font-size: 13px;
+    font-weight: 500;
+    box-shadow: 0 10px 28px rgba(0, 0, 0, 0.16);
+    pointer-events: auto;
+  }
+  .ab-toast.is-check svg { color: var(--green-fg); }
+  .ab-toast.is-alert svg { color: var(--amber-fg); }
+  .ab-toast.is-info svg { color: var(--blue-fg); }
+
+  /* Comparison & spec table */
+  .ab-spec-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 12.5px;
+  }
+  .ab-spec-table th, .ab-spec-table td {
+    padding: 8px 10px;
+    border-top: 1px solid var(--border);
+    text-align: left;
+    vertical-align: top;
+  }
+  .ab-spec-table thead th {
+    border-top: 0;
+    background: var(--bg-subtle);
+    color: var(--text-muted);
+    font-weight: 600;
+  }
+
+  .ab-compare-list {
+    display: grid;
+    gap: 10px;
+  }
+  .ab-compare-item {
+    padding: 11px 13px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+    background: var(--bg-subtle);
+    display: grid;
+    gap: 4px;
+  }
+  .ab-compare-item strong { font-size: 13px; }
+  .ab-compare-item p { font-size: 12.5px; color: var(--text-secondary); line-height: 1.5; }
+
+  .sr-only {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  @media (max-width: 960px) {
+    .ab-shell { grid-template-columns: minmax(0, 1fr); }
+    .ab-sidebar { padding: 8px; }
+    .ab-brand { margin-bottom: 8px; padding-bottom: 8px; }
+    .ab-nav { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+    .ab-nav-label, .ab-sidebar-foot { display: none; }
+    .ab-nav-group-head { padding: 4px 6px; }
+    .ab-nav-sub { display: flex; margin-left: 0; padding-left: 6px; gap: 4px; }
+    .ab-nav-btn { width: auto; }
+    .ab-status-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
+
+  @media (max-width: 640px) {
+    .app-frame { margin: 0; padding: 0; }
+    .ab-shell { border: 0; border-radius: 0; padding: 0; }
+    .ab-window { border: 0; border-radius: 0; }
+    .ab-view { padding: 14px; }
+    .ab-cred-grid, .ab-facts, .ab-summary-strip { grid-template-columns: minmax(0, 1fr); }
+  }
+</style>
+</head>
+<body>
+<div class="app-frame">
+  <div class="ab-shell" id="app-root">
+    <aside class="ab-sidebar" aria-label="主导航">
+      <div>
+        <div class="ab-brand">
+          <div class="ab-brand-left">
+            <img src="data:image/png;base64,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" alt="" width="28" height="28">
+            <span>ARTEX</span>
+          </div>
+          <span class="ab-brand-ver">原型 v2</span>
+        </div>
+
+        <nav class="ab-nav" aria-label="功能菜单">
+          <span class="ab-nav-label">功能</span>
+          <button type="button" class="ab-nav-btn" data-view="tasks">
+            <span class="ab-nav-left"><span data-icon="target"></span><span>任务（渗透）</span></span>
+            <span class="ab-nav-count" data-nav-tasks-count>2</span>
+          </button>
+
+          <div role="group" aria-label="赏金项目模块">
+            <div class="ab-nav-group-head">
+              <span data-icon="award"></span>
+              <span>赏金项目</span>
+            </div>
+            <div class="ab-nav-sub">
+              <button type="button" class="ab-nav-btn" data-view="catalog" aria-current="page">
+                <span>项目目录</span>
+                <span class="ab-nav-count" data-nav-catalog-count>8</span>
+              </button>
+              <button type="button" class="ab-nav-btn" data-view="reviews">
+                <span>变更待办</span>
+                <span class="ab-nav-count is-warn" data-nav-reviews-count>2</span>
+              </button>
+              <button type="button" class="ab-nav-btn" data-view="settings">
+                <span>平台配置</span>
+                <span class="ab-health-dot is-amber" data-nav-settings-dot title="存在平台权限异常"></span>
+              </button>
+            </div>
+          </div>
+        </nav>
+      </div>
+
+      <div class="ab-sidebar-foot">
+        <strong>v2 优化要点</strong>
+        <span>待办与渗透任务解耦、不计赏金警示、立即同步排障及范围拦截带入。</span>
+      </div>
+    </aside>
+
+    <main class="ab-window">
+      <header class="ab-window-bar">
+        <div class="ab-path" aria-label="当前位置">
+          <span>功能</span>
+          <span aria-hidden="true">›</span>
+          <span data-module-crumb>赏金项目</span>
+          <span data-module-crumb aria-hidden="true">›</span>
+          <strong data-location>项目目录</strong>
+        </div>
+        <div class="ab-topbar-right">
+          <span class="ab-pill-meta" data-last-sync-pill>上次同步 14:20 UTC+8</span>
+          <button type="button" class="ab-btn is-sm" data-open-spec>
+            <span data-icon="sliders"></span>
+            <span>优化对比与字段</span>
+          </button>
+          <button type="button" class="ab-btn is-sm is-icon" data-toggle-theme aria-label="切换明暗主题" title="切换明暗主题">
+            <span data-icon="moon" data-theme-icon></span>
+          </button>
+        </div>
+      </header>
+
+      <div class="ab-stage">
+        <!-- View 1: Catalog -->
+        <section class="ab-view" data-screen="catalog" aria-labelledby="title-catalog">
+          <div class="ab-heading">
+            <div class="ab-heading-text">
+              <h1 id="title-catalog">赏金项目目录</h1>
+              <p class="ab-heading-sub">同步自已接入平台的授权项目；支持按范围与资格筛选，核对后直接发起渗透任务。</p>
+            </div>
+            <div class="ab-actions">
+              <button type="button" class="ab-btn" data-view="reviews">
+                <span>变更待办</span>
+                <span class="ab-nav-count is-warn" data-btn-reviews-count>2</span>
+              </button>
+              <button type="button" class="ab-btn" data-sync-now>
+                <span data-icon="refresh" data-sync-icon></span>
+                <span>立即同步</span>
+              </button>
+              <button type="button" class="ab-btn is-primary" data-create-task>
+                <span data-icon="plus"></span>
+                <span>发起渗透任务</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="ab-quick-tabs" role="group" aria-label="快捷视图" data-quick-tabs></div>
+
+          <div class="ab-paper">
+            <div class="ab-filter-box" role="search" aria-label="筛选赏金项目">
+              <div class="ab-tools">
+                <label class="ab-search">
+                  <span data-icon="search"></span>
+                  <span class="sr-only">搜索项目名称、ID 或范围域名</span>
+                  <input type="search" class="ab-input" data-filter="query" placeholder="搜索项目名称 / ID / 范围域名">
+                </label>
+                <select class="ab-select" aria-label="平台" data-filter="platform"><option value="">全部平台</option></select>
+                <select class="ab-select" aria-label="项目状态" data-filter="status"><option value="">全部项目状态</option></select>
+                <select class="ab-select" aria-label="提交状态" data-filter="submission"><option value="">全部提交状态</option></select>
+                <button type="button" class="ab-btn" data-more-filters aria-expanded="false" aria-controls="extra-filters">
+                  <span>更多筛选</span>
+                  <span data-extra-count></span>
+                </button>
+                <button type="button" class="ab-btn is-ghost" data-reset-filters hidden>清空筛选</button>
+              </div>
+              <div id="extra-filters" class="ab-tools ab-extra-filters" hidden>
+                <select class="ab-select" aria-label="可见性" data-filter="visibility"><option value="">全部可见性</option></select>
+                <select class="ab-select" aria-label="参与方式" data-filter="participation"><option value="">全部参与方式</option></select>
+                <select class="ab-select" aria-label="项目类型" data-filter="kind"><option value="">全部项目类型</option></select>
+                <select class="ab-select" aria-label="同步状态" data-filter="sync"><option value="">全部同步状态</option></select>
+                <select class="ab-select" aria-label="待办状态" data-filter="review"><option value="">全部审阅状态</option></select>
+              </div>
+            </div>
+
+            <div class="ab-table-wrap">
+              <table class="ab-list" aria-label="赏金项目列表">
+                <thead>
+                  <tr>
+                    <th scope="col">项目与属性</th>
+                    <th scope="col">平台</th>
+                    <th scope="col">状态 / 提交</th>
+                    <th scope="col">赏金 / 范围</th>
+                    <th scope="col">审阅与同步</th>
+                    <th scope="col" class="ab-end">操作</th>
+                  </tr>
+                </thead>
+                <tbody data-project-rows></tbody>
+              </table>
+            </div>
+
+            <div class="ab-empty" data-project-empty hidden>
+              <p>没有符合当前筛选条件的赏金项目</p>
+              <button type="button" class="ab-btn is-sm" data-reset-filters>重置全部筛选</button>
+            </div>
+
+            <footer class="ab-list-foot">
+              <span data-project-count aria-live="polite"></span>
+              <div class="ab-actions">
+                <label class="ab-actions" style="gap:6px;">
+                  <span>排序</span>
+                  <select class="ab-select" style="min-height:28px;font-size:12px;" data-sort="catalog">
+                    <option value="default">待办与活跃优先</option>
+                    <option value="payout_desc">最高赏金从高到低</option>
+                    <option value="synced_desc">最近同步优先</option>
+                    <option value="updated_desc">平台最近更新</option>
+                  </select>
+                </label>
+                <span>时区 UTC+8</span>
+              </div>
+            </footer>
+          </div>
+        </section>
+
+        <!-- View 2: Reviews (Bounty Todos) -->
+        <section class="ab-view" data-screen="reviews" aria-labelledby="title-reviews" hidden>
+          <div class="ab-heading">
+            <div class="ab-heading-text">
+              <h1 id="title-reviews">变更待办</h1>
+              <p class="ab-heading-sub">每个赏金项目保留一条审阅待办，跟踪规则与范围版本变动；确认后可直接转入渗透任务。</p>
+            </div>
+            <div class="ab-actions">
+              <button type="button" class="ab-btn" data-view="catalog">返回项目目录</button>
+              <button type="button" class="ab-btn is-primary" data-create-review>
+                <span data-icon="plus"></span>
+                <span>记录新待办</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="ab-quick-tabs" role="group" aria-label="待办状态快捷筛选" data-review-tabs></div>
+
+          <div class="ab-paper">
+            <div class="ab-tools">
+              <label class="ab-search">
+                <span data-icon="search"></span>
+                <span class="sr-only">搜索待办或项目</span>
+                <input type="search" class="ab-input" data-filter="reviewQuery" placeholder="搜索待办 ID / 项目名称">
+              </label>
+              <select class="ab-select" aria-label="待办状态" data-filter="reviewStatus">
+                <option value="">全部待办状态</option>
+                <option value="pending">待审阅</option>
+                <option value="recheck">待复核</option>
+                <option value="reviewed">已审阅</option>
+                <option value="archived">已归档</option>
+              </select>
+            </div>
+
+            <div class="ab-table-wrap">
+              <table class="ab-list" aria-label="变更待办列表">
+                <thead>
+                  <tr>
+                    <th scope="col">待办与关联项目</th>
+                    <th scope="col">平台</th>
+                    <th scope="col">触发原因</th>
+                    <th scope="col">待办状态</th>
+                    <th scope="col">版本核对</th>
+                    <th scope="col">最近更新</th>
+                    <th scope="col" class="ab-end">操作</th>
+                  </tr>
+                </thead>
+                <tbody data-review-rows></tbody>
+              </table>
+            </div>
+
+            <div class="ab-empty" data-review-empty hidden>
+              <p>没有匹配的变更待办</p>
+            </div>
+
+            <footer class="ab-list-foot">
+              <span data-review-count aria-live="polite"></span>
+              <span>时区 UTC+8</span>
+            </footer>
+          </div>
+        </section>
+
+        <!-- View 3: ARTEX Tasks (shows integration boundary) -->
+        <section class="ab-view" data-screen="tasks" aria-labelledby="title-tasks" hidden>
+          <div class="ab-heading">
+            <div class="ab-heading-text">
+              <h1 id="title-tasks">任务（ARTEX 自主渗透任务）</h1>
+              <p class="ab-heading-sub">此处对应 ARTEX 原有的渗透任务列表；从赏金项目发起的任务会自动导入目标与资产拦截规则。</p>
+            </div>
+            <div class="ab-actions">
+              <button type="button" class="ab-btn" data-view="catalog">浏览赏金项目</button>
+              <button type="button" class="ab-btn is-primary" data-create-task>
+                <span data-icon="plus"></span>
+                <span>从赏金项目新建任务</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="ab-paper">
+            <div class="ab-table-wrap">
+              <table class="ab-list" aria-label="渗透任务列表">
+                <thead>
+                  <tr>
+                    <th scope="col">任务名称 / ID</th>
+                    <th scope="col">来源赏金项目</th>
+                    <th scope="col">分类</th>
+                    <th scope="col">范围与拦截规则</th>
+                    <th scope="col">状态</th>
+                    <th scope="col">创建时间</th>
+                  </tr>
+                </thead>
+                <tbody data-task-rows></tbody>
+              </table>
+            </div>
+            <footer class="ab-list-foot">
+              <span data-task-count></span>
+              <span>与现有 /function/tasks 对齐</span>
+            </footer>
+          </div>
+        </section>
+
+        <!-- View 4: Settings -->
+        <section class="ab-view" data-screen="settings" aria-labelledby="title-settings" hidden>
+          <div class="ab-heading">
+            <div class="ab-heading-text">
+              <h1 id="title-settings">平台配置</h1>
+              <p class="ab-heading-sub">管理各赏金平台 API 凭据与连通性校验；测试连接通过后即可在项目目录一键同步。</p>
+            </div>
+            <div class="ab-actions">
+              <button type="button" class="ab-btn" data-view="catalog">返回项目目录</button>
+            </div>
+          </div>
+
+          <div class="ab-paper">
+            <div class="ab-platform-tabs" role="group" aria-label="选择赏金平台" data-provider-tabs></div>
+            <div class="ab-settings-body" data-settings-content></div>
+          </div>
+        </section>
+      </div>
+    </main>
+  </div>
+</div>
+
+<!-- Drawer Overlay -->
+<div class="ab-overlay" id="drawer-overlay" hidden>
+  <div class="ab-backdrop" data-close aria-hidden="true"></div>
+  <section class="ab-drawer" role="dialog" aria-modal="true" aria-labelledby="drawer-title">
+    <header class="ab-drawer-head">
+      <div>
+        <p class="ab-drawer-kicker" data-drawer-kicker></p>
+        <h2 id="drawer-title"></h2>
+      </div>
+      <button type="button" class="ab-btn is-icon is-ghost" data-close aria-label="关闭抽屉">
+        <span data-icon="x"></span>
+      </button>
+    </header>
+    <div class="ab-drawer-tabs" role="tablist" aria-label="项目详情分组" data-drawer-tabs hidden>
+      <button type="button" role="tab" id="tab-overview" data-tab="overview" aria-selected="true">概览</button>
+      <button type="button" role="tab" id="tab-scope" data-tab="scope" aria-selected="false">范围</button>
+      <button type="button" role="tab" id="tab-changes" data-tab="changes" aria-selected="false">变更</button>
+    </div>
+    <div class="ab-drawer-body" id="drawer-body"></div>
+    <footer class="ab-drawer-foot" data-drawer-foot></footer>
+  </section>
+</div>
+
+<div class="ab-toast-wrap" id="toast-wrap" aria-live="polite" aria-atomic="true"></div>
+
+<script>
+(() => {
+  const ICONS = {
+    target: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/></svg>',
+    award: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="6"/><path d="M15.477 12.89 17 22l-5-3-5 3 1.523-9.11"/></svg>',
+    search: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>',
+    refresh: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/></svg>',
+    plus: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="M12 5v14"/></svg>',
+    x: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>',
+    sliders: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="4" x2="4" y1="21" y2="14"/><line x1="4" x2="4" y1="10" y2="3"/><line x1="12" x2="12" y1="21" y2="12"/><line x1="12" x2="12" y1="8" y2="3"/><line x1="20" x2="20" y1="21" y2="16"/><line x1="20" x2="20" y1="12" y2="3"/><line x1="2" x2="6" y1="14" y2="14"/><line x1="10" x2="14" y1="8" y2="8"/><line x1="18" x2="22" y1="16" y2="16"/></svg>',
+    moon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>',
+    sun: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></svg>',
+    alert: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/><path d="M12 9v4"/><path d="M12 17h.01"/></svg>',
+    info: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></svg>',
+    check: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>',
+    copy: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>',
+    eye: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>',
+    eyeOff: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9.88 9.88a3 3 0 1 0 4.24 4.24"/><path d="M10.73 5.08A10.43 10.43 0 0 1 12 5c7 0 10 7 10 7a13.16 13.16 0 0 1-1.67 2.68"/><path d="M6.61 6.61A13.526 13.526 0 0 0 2 12s3 7 10 7a9.74 9.74 0 0 0 5.39-1.61"/><line x1="2" x2="22" y1="2" y2="22"/></svg>',
+    external: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 3h6v6"/><path d="M10 14 21 3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/></svg>',
+    chevronRight: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg>'
+  };
+
+  const icon = (name) => ICONS[name] || "";
+  const root = document.documentElement;
+  const appRoot = document.getElementById("app-root");
+  const find = (sel) => document.querySelector(sel);
+  const all = (sel) => Array.from(document.querySelectorAll(sel));
+
+  // Hydrate static icon placeholders
+  all("[data-icon]").forEach((el) => { el.innerHTML = icon(el.dataset.icon); });
+
+  // Theme initialization
+  const prefersDark = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches;
+  let theme = prefersDark ? "dark" : "light";
+  function applyTheme() {
+    root.setAttribute("data-theme", theme);
+    const themeIcon = find("[data-theme-icon]");
+    if (themeIcon) themeIcon.innerHTML = icon(theme === "dark" ? "sun" : "moon");
+  }
+  applyTheme();
+
+  // Dictionaries
+  const platforms = { intigriti: "Intigriti", hackerone: "HackerOne", bugcrowd: "Bugcrowd" };
+  const programStates = {
+    draft: ["草稿", ""], launching: ["待上线", "blue"], launch_paused: ["上线暂停", "amber"],
+    active: ["进行中", "green"], paused: ["已暂停", "amber"], finalizing: ["收尾中", "blue"],
+    ended: ["已结束", ""], canceling: ["取消中", "amber"], canceled: ["已取消", ""], unknown: ["未提供", ""]
+  };
+  const submissionStates = {
+    not_open: ["尚未开放", ""], accepting: ["接受提交", "green"], paused: ["暂停接收", "amber"],
+    closed: ["停止接收", "red"], unknown: ["未提供", ""]
+  };
+  const visibilityStates = { public: "公开", registered: "登录可见", private: "私有", unknown: "未提供" };
+  const participationStates = { open: "开放参与", application: "需申请", invitation: "仅邀请", unknown: "未提供" };
+  const programKinds = { bounty: "赏金计划", vdp: "漏洞披露（VDP）", other: "其他", unknown: "未提供" };
+  const syncStates = { synced: "已同步", error: "同步异常", unavailable: "来源不可见" };
+  const reviewStates = { pending: ["待审阅", "blue"], recheck: ["待复核", "amber"], reviewed: ["已审阅", "green"], archived: ["已归档", ""] };
+  const scopeStates = { in: ["范围内", "green"], out: ["排除", "red"], unknown: ["待确认", "amber"] };
+  const connectionStates = { unchecked: ["待验证", "blue"], connected: ["连接正常", "green"], permission: ["权限不足", "amber"] };
+
+  const taskCategories = {
+    web_bounty: "Web 赏金渗透",
+    api_bounty: "API 与逻辑审计",
+    mobile_surface: "移动端接口摸排",
+    general: "常规渗透"
+  };
+
+  const taskTemplates = {
+    web_standard: {
+      label: "Web 常规赏金摸排",
+      category: "web_bounty",
+      goal: "围绕授权域名验证高价值业务漏洞（认证绕过、越权、SSRF、注入等），严格遵守平台速率与披露要求。",
+      description: "自动收集子域、存活站点与关键接口，优先排查登录态及多租户越权路径；严禁触碰排除清单资产。",
+      remark: "请遵守项目规则中的请求频率限制，勿做破坏性测试。"
+    },
+    api_auth: {
+      label: "API 越权与逻辑测试",
+      category: "api_bounty",
+      goal: "重点验证 API 鉴权边界、IDOR、并发竞争与敏感数据泄露。",
+      description: "基于公开文档和流量录制梳理 REST / GraphQL 接口，对跨账号访问和权限校验逻辑开展定向验证。",
+      remark: "测试过程中需使用测试账号，禁止操作真实用户数据。"
+    }
+  };
+
+  const credentialSpecs = {
+    intigriti: {
+      secretLabel: "研究者 API Token",
+      requiredScope: "core_researcher:programs:read",
+      hint: "使用 Intigriti 研究者账号生成的 Personal Access Token（PAT）。",
+      sampleSecret: "int_pat_demo_9918_31a7"
+    },
+    hackerone: {
+      idLabel: "API Token 标识符",
+      secretLabel: "API Token 密钥",
+      requiredScope: "programs:read / scope:read",
+      hint: "使用 HackerOne Hacker API 的 Token 标识符和密钥。",
+      sampleId: "demo-h1-reader",
+      sampleSecret: "h1_sec_demo_4402_6d40"
+    },
+    bugcrowd: {
+      idLabel: "API Token ID",
+      secretLabel: "API Token Secret",
+      requiredScope: "read:engagement_list",
+      hint: "研究者 Token 必须具备 read:engagement_list 权限才能拉取完整项目与范围。",
+      sampleId: "demo-bc-reader",
+      sampleSecret: "bc_sec_demo_8120_744b"
+    }
+  };
+
+  const connections = {
+    intigriti: { identifier: "", secret: "", state: "", verified: "", syncedCount: 3 },
+    hackerone: { identifier: "demo-h1-reader", secret: "h1_sec_demo_4402_6d40", state: "connected", verified: "2026-11-28 14:20", syncedCount: 2 },
+    bugcrowd: { identifier: "demo-bc-old", secret: "bc_sec_old_1192_08e2", state: "permission", verified: "2026-11-28 14:14", errorMsg: "凭据缺少 read:engagement_list 权限，部分项目无法更新。", syncedCount: 3 }
+  };
+
+  const programs = [
+    {
+      id: "demo-h1-014", name: "云岬控制台", platform: "hackerone", status: "active", submission: "accepting", kind: "bounty",
+      visibility: "public", participation: "open", payout: { currency: "USD", min: 250, max: 5000 }, sync: "synced",
+      synced: "2026-11-28 14:20", updated: "2026-11-28 13:45", version: "v5",
+      url: "https://hackerone.example/cloudcape",
+      policy: "1. 范围仅限控制台核心域，预览环境已移出授权范围。\n2. 自动化扫描并发不得超过 5 req/s。\n3. 公开披露需事先取得项目方确认。",
+      scopes: [
+        { item: "console.cloudcape.example", type: "域名", stance: "in", submission: true, bounty: true, note: "核心控制台，全额适用赏金。" },
+        { item: "api.cloudcape.example", type: "API", stance: "in", submission: true, bounty: true, note: "需附带复现请求与影响说明。" },
+        { item: "preview.cloudcape.example", type: "域名", stance: "out", submission: false, bounty: false, note: "v5 本次更新移除了预览环境，禁止继续测试。" },
+        { item: "云岬工作台（iOS）", type: "移动应用", stance: "unknown", note: "平台未返回该条目的资格字段，建议先人工核对页面原文。" }
+      ],
+      changes: [
+        {
+          title: "范围变更", version: "v5", time: "2026-11-28 14:20",
+          diffs: [
+            { item: "preview.cloudcape.example", before: "in", after: "out", desc: "预览环境由范围内移至排除清单" },
+            { item: "api.cloudcape.example", desc: "新增范围条目（范围内 · 可获赏金）" }
+          ]
+        },
+        { title: "首次导入", version: "v4", time: "2026-11-24 09:00", diffs: [] }
+      ]
+    },
+    {
+      id: "demo-h1-021", name: "棱镜记事", platform: "hackerone", status: "active", submission: "accepting", kind: "bounty",
+      visibility: "public", participation: "open", payout: { currency: "USD", min: 100, max: 1200 }, sync: "synced",
+      synced: "2026-11-28 14:12", updated: "2026-11-28 11:10", version: "v2",
+      url: "https://hackerone.example/prismnotes",
+      policy: "Web 端提供赏金；Android 客户端仅接收漏洞披露，不计赏金。",
+      scopes: [
+        { item: "app.prismnotes.example", type: "域名", stance: "in", submission: true, bounty: true, note: "Web 主站适用赏金。" },
+        { item: "棱镜记事（Android）", type: "移动应用", stance: "in", submission: true, bounty: false, note: "虽在范围内且可提交，但平台标注不计赏金。" }
+      ],
+      changes: [{ title: "首次导入", version: "v2", time: "2026-11-28 14:12", diffs: [] }]
+    },
+    {
+      id: "demo-int-032", name: "青杉工作台", platform: "intigriti", status: "active", submission: "paused", kind: "bounty",
+      visibility: "public", participation: "application", payout: { currency: "EUR", min: 150, max: 3000 }, sync: "synced",
+      synced: "2026-11-28 14:17", updated: "2026-11-28 10:00", version: "v1", sourceStatus: "Open",
+      url: "https://intigriti.example/greenspruce",
+      policy: "目前平台临时暂停接收新提交，需申请加入并通过审核后测试。",
+      scopes: [{ item: "desk.greenspruce.example", type: "域名", stance: "in", submission: false, bounty: true, note: "项目当前暂停接收报告。" }],
+      changes: [{ title: "首次导入", version: "v1", time: "2026-11-28 14:17", diffs: [] }]
+    },
+    {
+      id: "demo-bc-019", name: "栖木设计台", platform: "bugcrowd", status: "unknown", submission: "unknown", kind: "bounty",
+      visibility: "unknown", participation: "unknown", payout: { currency: "USD" }, sync: "error",
+      syncError: "Bugcrowd API 返回 403：Token 缺少 read:engagement_list 权限，未能拉取项目详情与范围。",
+      synced: "2026-11-28 13:45", version: "v1", url: "https://bugcrowd.example/perchdesign",
+      scopes: [], changes: []
+    },
+    {
+      id: "demo-bc-027", name: "白榆配送", platform: "bugcrowd", status: "launching", submission: "not_open", kind: "bounty",
+      visibility: "registered", participation: "open", payout: { currency: "USD", min: 100, max: 2000 }, sync: "synced",
+      synced: "2026-11-28 14:15", updated: "2026-11-28 12:00", version: "v1", sourceStatus: "Launching",
+      url: "https://bugcrowd.example/whiteelm", policy: "该项目已发布预告，具体上线时间以平台公告为准。",
+      scopes: [],
+      changes: [{ title: "项目待上线", version: "v1", time: "2026-11-28 14:15", diffs: [] }]
+    },
+    {
+      id: "demo-bc-008", name: "禾川商店", platform: "bugcrowd", status: "paused", submission: "paused", kind: "bounty",
+      visibility: "private", participation: "invitation", payout: { currency: "USD", min: 200, max: 6000 }, sync: "synced",
+      synced: "2026-11-28 14:12", updated: "2026-11-28 08:30", version: "v2", sourceStatus: "In progress-paused",
+      url: "https://bugcrowd.example/riverstore", policy: "项目暂时暂停，恢复时间以平台通知为准。",
+      scopes: [{ item: "shop.riverstore.example", type: "域名", stance: "in", submission: false, bounty: true, note: "暂停期间勿提交。" }],
+      changes: [{ title: "项目已暂停", version: "v2", time: "2026-11-28 14:12", diffs: [] }]
+    },
+    {
+      id: "demo-int-042", name: "岚岸画册", platform: "intigriti", status: "finalizing", submission: "closed", kind: "bounty",
+      visibility: "registered", participation: "open", payout: { currency: "EUR", min: 300, max: 4000 }, sync: "synced",
+      synced: "2026-11-28 13:40", updated: "2026-11-27 20:00", version: "v2", sourceStatus: "Closing",
+      url: "https://intigriti.example/lanshore", policy: "项目进入收尾阶段，仅处理已提交报告。",
+      scopes: [{ item: "gallery.lanshore.example", type: "域名", stance: "out", submission: false, bounty: false }],
+      changes: [{ title: "项目进入收尾", version: "v2", time: "2026-11-28 13:40", diffs: [] }]
+    },
+    {
+      id: "demo-int-025", name: "星泊地图", platform: "intigriti", status: "ended", submission: "closed", kind: "bounty",
+      visibility: "public", participation: "open", payout: { currency: "EUR", min: 100, max: 2000 }, sync: "unavailable",
+      syncError: "远端平台已返回 404（项目已结束或改为私有不可见），系统已保留最后一次快照供历史回溯。",
+      synced: "2026-11-28 13:30", updated: "2026-11-27 19:00", version: "v3", sourceStatus: "Closed",
+      url: "https://intigriti.example/starharbor", policy: "此项目已结束。",
+      scopes: [{ item: "map.starharbor.example", type: "域名", stance: "out", submission: false, bounty: false }],
+      changes: [{ title: "项目已结束", version: "v3", time: "2026-11-28 13:30", diffs: [] }]
+    }
+  ];
+
+  const reviews = [
+    {
+      id: "BP-014", project: "demo-h1-014", title: "云岬控制台 · 范围变更复核",
+      status: "recheck", version: "v5", reason: "范围变更",
+      created: "2026-11-24 09:00", updated: "2026-11-28 14:20",
+      reviewed: "2026-11-24 10:35", reviewedVersion: "v4",
+      note: "v4 已核对；v5 移除了 preview.cloudcape.example 并新增 api 域名，需同步更新任务拦截规则。"
+    },
+    {
+      id: "BP-017", project: "demo-int-032", title: "青杉工作台 · 首次导入审阅",
+      status: "pending", version: "v1", reason: "首次导入",
+      created: "2026-11-28 14:17", updated: "2026-11-28 14:17",
+      note: ""
+    },
+    {
+      id: "BP-011", project: "demo-bc-008", title: "禾川商店 · 状态变更核对",
+      status: "reviewed", version: "v2", reason: "状态变更",
+      created: "2026-11-26 10:35", updated: "2026-11-28 14:15",
+      reviewed: "2026-11-28 14:15", reviewedVersion: "v2",
+      note: "已核对平台暂停通知，暂不发起新任务。"
+    }
+  ];
+
+  const artexTasks = [
+    {
+      id: "TASK-041",
+      name: "棱镜记事 · Web 常规赏金摸排",
+      projectId: "demo-h1-021",
+      category: "web_bounty",
+      targets: ["app.prismnotes.example"],
+      exclusions: ["棱镜记事（Android）(不计赏金)"],
+      status: "running",
+      created: "2026-11-28 14:30",
+      goal: "排查 Web 端认证、越权与 SSRF 漏洞。",
+      description: "自动收集站点端点并进行非破坏性漏洞验证。"
+    },
+    {
+      id: "TASK-039",
+      name: "日常演示目标 · 内网资产排查",
+      projectId: null,
+      category: "general",
+      targets: ["corp-demo.internal"],
+      exclusions: [],
+      status: "completed",
+      created: "2026-11-27 18:10",
+      goal: "常规资产测绘与弱口令检查。",
+      description: "ScopeSentry 同步后触发的常规任务。"
+    }
+  ];
+
+  const state = {
+    view: "catalog",
+    quickTab: "all",
+    reviewTab: "all",
+    sort: "default",
+    provider: "hackerone",
+    secretVisible: false,
+    drawer: null, // { type: 'project'|'review'|'create-task'|'create-review'|'spec', id, tab, scopeFilter, scopeQuery, templateId, pendingTemplate, draft }
+    lastSync: "14:20",
+    nextReviewSeq: 18,
+    nextTaskSeq: 42
+  };
+
+  // Helpers
+  const esc = (v) => String(v ?? "").replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;");
+  const getProgram = (id) => programs.find((p) => p.id === id);
+  const getReview = (id) => reviews.find((r) => r.id === id);
+  const reviewForProgram = (pid) => reviews.find((r) => r.project === pid);
+  const fmtNum = new Intl.NumberFormat("en-US", { maximumFractionDigits: 2 });
+
+  function badge(map, key, extraClass = "") {
+    const [label, color] = map[key] || ["未知", ""];
+    return `<span class="ab-badge ${color ? "is-" + color : ""} ${extraClass}">${esc(label)}</span>`;
+  }
+
+  function formatPayout(payout) {
+    if (!payout || (payout.min == null && payout.max == null)) return { text: "金额未提供", missing: true, maxNum: -1 };
+    const c = payout.currency ? payout.currency + " " : "";
+    if (payout.min == null) return { text: `最高 ${c}${fmtNum.format(payout.max)}`, missing: false, maxNum: payout.max };
+    if (payout.max == null) return { text: `${c}${fmtNum.format(payout.min)} 起`, missing: false, maxNum: payout.min };
+    if (payout.min === payout.max) return { text: `${c}${fmtNum.format(payout.min)}`, missing: false, maxNum: payout.max };
+    return { text: `${c}${fmtNum.format(payout.min)}–${fmtNum.format(payout.max)}`, missing: false, maxNum: payout.max };
+  }
+
+  function scopeStats(program) {
+    const list = program.scopes || [];
+    return {
+      total: list.length,
+      inCount: list.filter((s) => s.stance === "in").length,
+      outCount: list.filter((s) => s.stance === "out").length,
+      unkCount: list.filter((s) => s.stance === "unknown").length,
+      noBountyInCount: list.filter((s) => s.stance === "in" && s.bounty === false).length
+    };
+  }
+
+  function isActionableReview(r) {
+    return r && (r.status === "pending" || r.status === "recheck");
+  }
+
+  function showToast(msg, iconName = "check") {
+    const wrap = find("#toast-wrap");
+    while (wrap.children.length >= 2) {
+      wrap.firstElementChild.remove();
+    }
+    const el = document.createElement("div");
+    el.className = `ab-toast is-${iconName}`;
+    el.innerHTML = `${icon(iconName)}<span>${esc(msg)}</span>`;
+    wrap.appendChild(el);
+    setTimeout(() => {
+      el.style.opacity = "0";
+      el.style.transition = "opacity 0.2s ease";
+      setTimeout(() => el.remove(), 220);
+    }, 3200);
+  }
+
+  function initSelectOptions() {
+    const labelMap = (obj) => Object.fromEntries(Object.entries(obj).map(([k, [lbl]]) => [k, lbl]));
+    const defs = {
+      platform: platforms,
+      status: labelMap(programStates),
+      submission: labelMap(submissionStates),
+      visibility: visibilityStates,
+      participation: participationStates,
+      kind: programKinds,
+      sync: syncStates,
+      review: { none: "未建待办", pending: "待审阅", recheck: "待复核", reviewed: "已审阅", archived: "已归档" }
+    };
+    all('[data-screen="catalog"] select[data-filter]').forEach((sel) => {
+      const opts = defs[sel.dataset.filter];
+      if (!opts) return;
+      Object.entries(opts).forEach(([val, lbl]) => sel.add(new Option(lbl, val)));
+    });
+  }
+
+  function updateGlobalBadges() {
+    const actionableCount = reviews.filter(isActionableReview).length;
+    find("[data-nav-catalog-count]").textContent = String(programs.length);
+    find("[data-nav-tasks-count]").textContent = String(artexTasks.length);
+    const navRev = find("[data-nav-reviews-count]");
+    const btnRev = find("[data-btn-reviews-count]");
+    navRev.textContent = String(actionableCount);
+    btnRev.textContent = String(actionableCount);
+    navRev.classList.toggle("is-warn", actionableCount > 0);
+    btnRev.classList.toggle("is-warn", actionableCount > 0);
+
+    const hasPermIssue = Object.values(connections).some((c) => c.state === "permission");
+    const dot = find("[data-nav-settings-dot]");
+    dot.className = "ab-health-dot " + (hasPermIssue ? "is-amber" : "is-green");
+    dot.title = hasPermIssue ? "存在平台权限异常" : "已配置平台状态正常";
+    find("[data-last-sync-pill]").textContent = `上次同步 ${state.lastSync} UTC+8`;
+  }
+
+  function setView(view) {
+    state.view = view;
+    all("[data-screen]").forEach((s) => { s.hidden = s.dataset.screen !== view; });
+    all(".ab-nav-btn[data-view]").forEach((b) => {
+      if (b.dataset.view === view) b.setAttribute("aria-current", "page");
+      else b.removeAttribute("aria-current");
+    });
+    const isBountyModule = view !== "tasks";
+    all("[data-module-crumb]").forEach((el) => { el.hidden = !isBountyModule; });
+    find("[data-location]").textContent = {
+      catalog: "项目目录",
+      reviews: "变更待办",
+      settings: "平台配置",
+      tasks: "任务（渗透）"
+    }[view] || "";
+  }
+
+  function renderCatalog() {
+    // Quick tabs with live counts
+    const counts = {
+      all: programs.length,
+      accepting: programs.filter((p) => p.submission === "accepting").length,
+      actionable: programs.filter((p) => isActionableReview(reviewForProgram(p.id))).length,
+      issues: programs.filter((p) => p.sync !== "synced").length
+    };
+    const quickDefs = [
+      ["all", "全部项目", counts.all],
+      ["accepting", "接受提交中", counts.accepting],
+      ["actionable", "有待处理待办", counts.actionable],
+      ["issues", "同步异常 / 不可见", counts.issues]
+    ];
+    find("[data-quick-tabs]").innerHTML = quickDefs.map(([k, lbl, n]) =>
+      `<button type="button" class="ab-qtab" data-quick-tab="${k}" aria-pressed="${state.quickTab === k}">
+        <span>${lbl}</span><span class="ab-qtab-num">${n}</span>
+      </button>`
+    ).join("");
+
+    const query = find('[data-filter="query"]').value.trim().toLowerCase();
+    const filters = all('[data-screen="catalog"] select[data-filter]');
+    const extraContainer = find("#extra-filters");
+    const extraActive = filters.filter((s) => extraContainer.contains(s) && s.value).length;
+    find("[data-extra-count]").textContent = extraActive ? `(${extraActive})` : "";
+
+    const anyActive = Boolean(query) || state.quickTab !== "all" || filters.some((s) => s.value);
+    all("[data-reset-filters]").forEach((b) => {
+      if (b.closest(".ab-filter-box")) b.hidden = !anyActive;
+    });
+
+    let list = programs.filter((p) => {
+      if (state.quickTab === "accepting" && p.submission !== "accepting") return false;
+      if (state.quickTab === "actionable" && !isActionableReview(reviewForProgram(p.id))) return false;
+      if (state.quickTab === "issues" && p.sync === "synced") return false;
+      if (query) {
+        const scopeText = (p.scopes || []).map((s) => s.item).join(" ").toLowerCase();
+        const hit = (p.name + " " + p.id + " " + scopeText).toLowerCase().includes(query);
+        if (!hit) return false;
+      }
+      return filters.every((s) => {
+        if (!s.value) return true;
+        const f = s.dataset.filter;
+        if (f === "review") {
+          const rev = reviewForProgram(p.id);
+          return s.value === (rev ? rev.status : "none");
+        }
+        return s.value === (p[f] ?? "unknown");
+      });
+    });
+
+    // Sort
+    list = [...list].sort((a, b) => {
+      if (state.sort === "payout_desc") {
+        return formatPayout(b.payout).maxNum - formatPayout(a.payout).maxNum;
+      }
+      if (state.sort === "synced_desc") {
+        return (b.synced || "").localeCompare(a.synced || "");
+      }
+      if (state.sort === "updated_desc") {
+        return (b.updated || "").localeCompare(a.updated || "");
+      }
+      // Default: actionable todos first, then accepting, then rest
+      const score = (p) => {
+        const rev = reviewForProgram(p.id);
+        let s = 0;
+        if (isActionableReview(rev)) s += 100;
+        if (p.submission === "accepting") s += 50;
+        if (p.sync === "error") s += 20;
+        if (p.status === "ended" || p.status === "canceled") s -= 50;
+        return s;
+      };
+      return score(b) - score(a);
+    });
+
+    find("[data-project-rows]").innerHTML = list.map((p) => {
+      const rev = reviewForProgram(p.id);
+      const payout = formatPayout(p.payout);
+      const st = scopeStats(p);
+      const inactive = p.status === "ended" || p.status === "canceled";
+      const scopeSummary = st.total
+        ? `范围 ${st.inCount} 纳入 · ${st.outCount} 排除${st.unkCount ? ` · ${st.unkCount} 待定` : ""}${st.noBountyInCount ? ` · <span style="color:var(--amber-fg);font-weight:500;">含不计赏金</span>` : ""}`
+        : "暂无范围条目";
+
+      const reviewHtml = rev
+        ? `${badge(reviewStates, rev.status)} <span class="ab-cell-id">${esc(rev.id)}</span>`
+        : `<span class="ab-time">未建待办</span>`;
+
+      const syncHtml = p.sync === "synced"
+        ? `<span class="ab-time">已同步 ${esc((p.synced || "").slice(5))}</span>`
+        : `<span class="ab-badge ${p.sync === "error" ? "is-amber" : "is-red"}">${esc(syncStates[p.sync])}</span>`;
+
+      let quickBtn = `<button type="button" class="ab-btn is-sm" data-create-review="${esc(p.id)}">记待办</button>`;
+      if (rev && isActionableReview(rev)) {
+        quickBtn = `<button type="button" class="ab-btn is-sm is-primary" data-open-review="${esc(rev.id)}">去审阅</button>`;
+      } else if (p.submission === "accepting" && p.sync === "synced") {
+        quickBtn = `<button type="button" class="ab-btn is-sm is-primary" data-create-task="${esc(p.id)}">建任务</button>`;
+      } else if (rev) {
+        quickBtn = `<button type="button" class="ab-btn is-sm" data-open-review="${esc(rev.id)}">看待办</button>`;
+      }
+
+      return `<tr class="is-clickable ${inactive ? "is-inactive" : ""}" data-row-project="${esc(p.id)}">
+        <th scope="row">
+          <div class="ab-cell-title">${esc(p.name)}</div>
+          <div class="ab-cell-sub">
+            <span class="ab-cell-id">${esc(p.id)}</span>
+            <span>·</span>
+            <span>${esc(visibilityStates[p.visibility || "unknown"])}</span>
+            <span>·</span>
+            <span>${esc(participationStates[p.participation || "unknown"])}</span>
+            <span>·</span>
+            <span>${esc(programKinds[p.kind || "unknown"])}</span>
+          </div>
+        </th>
+        <td><span class="ab-badge no-dot">${esc(platforms[p.platform])}</span></td>
+        <td>
+          <div class="ab-stack">
+            <div class="ab-inline-badges">
+              ${badge(programStates, p.status)}
+              ${badge(submissionStates, p.submission)}
+            </div>
+          </div>
+        </td>
+        <td>
+          <div class="ab-stack">
+            <span class="ab-reward ${payout.missing ? "is-muted" : ""}">${esc(payout.text)}</span>
+            <span class="ab-time">${scopeSummary}</span>
+          </div>
+        </td>
+        <td>
+          <div class="ab-stack">
+            <div class="ab-inline-badges">${reviewHtml}</div>
+            <div>${syncHtml}</div>
+          </div>
+        </td>
+        <td class="ab-end" data-stop-row>
+          <div class="ab-row-actions">
+            <button type="button" class="ab-btn is-sm" data-open-project="${esc(p.id)}">查看</button>
+            ${quickBtn}
+          </div>
+        </td>
+      </tr>`;
+    }).join("");
+
+    find("[data-project-empty]").hidden = list.length > 0;
+    find("[data-project-count]").textContent = `显示 ${list.length} / ${programs.length} 个项目`;
+  }
+
+  function renderReviews() {
+    const rTabs = [
+      ["all", "全部", reviews.length],
+      ["pending", "待审阅", reviews.filter((r) => r.status === "pending").length],
+      ["recheck", "待复核", reviews.filter((r) => r.status === "recheck").length],
+      ["reviewed", "已审阅", reviews.filter((r) => r.status === "reviewed").length],
+      ["archived", "已归档", reviews.filter((r) => r.status === "archived").length]
+    ];
+    find("[data-review-tabs]").innerHTML = rTabs.map(([k, lbl, n]) =>
+      `<button type="button" class="ab-qtab" data-review-tab="${k}" aria-pressed="${state.reviewTab === k}">
+        <span>${lbl}</span><span class="ab-qtab-num">${n}</span>
+      </button>`
+    ).join("");
+
+    const q = find('[data-filter="reviewQuery"]').value.trim().toLowerCase();
+    const selStatus = find('[data-filter="reviewStatus"]').value;
+    const activeStatus = selStatus || (state.reviewTab === "all" ? "" : state.reviewTab);
+
+    const list = reviews.filter((r) => {
+      if (activeStatus && r.status !== activeStatus) return false;
+      const prog = getProgram(r.project);
+      if (q) {
+        const hit = (r.id + " " + (r.title || "") + " " + (prog?.name || "")).toLowerCase().includes(q);
+        if (!hit) return false;
+      }
+      return true;
+    });
+
+    find("[data-review-rows]").innerHTML = list.map((r) => {
+      const p = getProgram(r.project);
+      const mismatch = r.reviewedVersion && r.reviewedVersion !== r.version;
+      const verHtml = mismatch
+        ? `<span class="ab-badge is-amber no-dot">${esc(r.reviewedVersion)} → ${esc(r.version)} 需复核</span>`
+        : `<span class="ab-time">当前 ${esc(r.version)}${r.reviewedVersion ? ` · 已审 ${esc(r.reviewedVersion)}` : ""}</span>`;
+      return `<tr class="is-clickable" data-row-review="${esc(r.id)}">
+        <th scope="row">
+          <div class="ab-cell-title">${esc(r.title || p.name)}</div>
+          <div class="ab-cell-sub">
+            <span class="ab-cell-id">${esc(r.id)}</span>
+            <span>·</span>
+            <span>${esc(p.name)}</span>
+          </div>
+        </th>
+        <td><span class="ab-badge no-dot">${esc(platforms[p.platform])}</span></td>
+        <td><span class="ab-time">${esc(r.reason)}</span></td>
+        <td>${badge(reviewStates, r.status)}</td>
+        <td>${verHtml}</td>
+        <td><span class="ab-time">${esc(r.updated.slice(5))}</span></td>
+        <td class="ab-end" data-stop-row>
+          <div class="ab-row-actions">
+            <button type="button" class="ab-btn is-sm" data-open-review="${esc(r.id)}">审阅</button>
+            <button type="button" class="ab-btn is-sm is-primary" data-create-task="${esc(p.id)}">发起任务</button>
+          </div>
+        </td>
+      </tr>`;
+    }).join("");
+
+    find("[data-review-empty]").hidden = list.length > 0;
+    find("[data-review-count]").textContent = `显示 ${list.length} / ${reviews.length} 条待办`;
+  }
+
+  function renderTasks() {
+    const statusMap = { running: ["运行中", "green"], queued: ["排队中", "blue"], completed: ["已完成", ""] };
+    find("[data-task-rows]").innerHTML = artexTasks.map((t) => {
+      const p = t.projectId ? getProgram(t.projectId) : null;
+      const sourceText = p ? `${p.name} (${platforms[p.platform]})` : "手动创建";
+      const scopeInfo = `目标 ${t.targets.length} 条 · 拦截排除 ${t.exclusions.length} 条`;
+      return `<tr>
+        <th scope="row">
+          <div class="ab-cell-title">${esc(t.name)}</div>
+          <div class="ab-cell-sub"><span class="ab-cell-id">${esc(t.id)}</span></div>
+        </th>
+        <td>${p ? `<button type="button" class="ab-btn is-sm is-ghost" data-open-project="${esc(p.id)}" style="padding-left:0;">${esc(sourceText)}</button>` : `<span class="ab-time">${esc(sourceText)}</span>`}</td>
+        <td><span class="ab-badge no-dot">${esc(taskCategories[t.category] || "未分类")}</span></td>
+        <td><span class="ab-time">${esc(scopeInfo)}</span></td>
+        <td>${badge(statusMap, t.status)}</td>
+        <td><span class="ab-time">${esc(t.created.slice(5))}</span></td>
+      </tr>`;
+    }).join("");
+    find("[data-task-count]").textContent = `共 ${artexTasks.length} 个渗透任务`;
+  }
+
+  function renderSettings() {
+    const tabHtml = Object.keys(platforms).map((key) => {
+      const c = connections[key];
+      const dotCls = !c.state ? "is-muted" : c.state === "connected" ? "is-green" : "is-amber";
+      const stateTxt = !c.state ? "未配置" : connectionStates[c.state][0];
+      return `<button type="button" class="ab-ptab" data-provider="${key}" aria-pressed="${state.provider === key}">
+        <span class="ab-health-dot ${dotCls}"></span>
+        <span>${esc(platforms[key])}</span>
+        <span class="ab-time">${esc(stateTxt)}</span>
+      </button>`;
+    }).join("");
+    find("[data-provider-tabs]").innerHTML = tabHtml;
+
+    const spec = credentialSpecs[state.provider];
+    const conn = connections[state.provider];
+    const configured = Boolean(conn.secret);
+    const alertHtml = conn.state === "permission"
+      ? `<div class="ab-alert">
+          <div class="ab-alert-content">
+            ${icon("alert")}
+            <div>
+              <strong>凭据权限不足：</strong>${esc(conn.errorMsg)}<br>
+              <span>请点击「填入示例凭据」或填写具有 <code>${esc(spec.requiredScope)}</code> 的新密钥，再点击保存并测试连接。</span>
+            </div>
+          </div>
+        </div>`
+      : "";
+
+    find("[data-settings-content]").innerHTML = `
+      <dl class="ab-status-grid">
+        <div class="ab-stat-item"><dt>配置状态</dt><dd>${configured ? "已保存凭据" : "未配置"}</dd></div>
+        <div class="ab-stat-item"><dt>连接状态</dt><dd>${conn.state ? badge(connectionStates, conn.state) : "—"}</dd></div>
+        <div class="ab-stat-item"><dt>最低权限要求</dt><dd><code>${esc(spec.requiredScope)}</code></dd></div>
+        <div class="ab-stat-item"><dt>最近验证 (UTC+8)</dt><dd class="ab-time">${esc(conn.verified || "—")}</dd></div>
+      </dl>
+      ${alertHtml}
+      <div class="ab-form">
+        <div>
+          <h3 style="font-size:14px;font-weight:650;margin-bottom:4px;">API 凭据设置</h3>
+          <p class="ab-hint">${esc(spec.hint)}（原型演示支持直接编辑或一键填入示例凭据）</p>
+        </div>
+        <div class="ab-cred-grid">
+          ${spec.idLabel ? `<div class="ab-field">
+            <label for="cfg-id">${esc(spec.idLabel)} <span class="ab-req">*</span></label>
+            <input id="cfg-id" type="text" data-cfg-id value="${esc(conn.identifier)}" placeholder="请输入标识符或填入示例">
+          </div>` : ""}
+          <div class="ab-field">
+            <label for="cfg-secret">${esc(spec.secretLabel)} <span class="ab-req">*</span></label>
+            <div class="ab-secret-wrap">
+              <input id="cfg-secret" type="${state.secretVisible ? "text" : "password"}" data-cfg-secret value="${esc(conn.secret)}" placeholder="请输入 Token / Secret">
+              <button type="button" class="ab-eye-btn" data-toggle-secret aria-label="显示或隐藏密钥">
+                ${icon(state.secretVisible ? "eyeOff" : "eye")}
+              </button>
+            </div>
+          </div>
+        </div>
+        <div class="ab-actions">
+          <button type="button" class="ab-btn" data-cfg-action="example">填入示例凭据</button>
+          <button type="button" class="ab-btn is-primary" data-cfg-action="save">保存配置</button>
+          <button type="button" class="ab-btn" data-cfg-action="test" ${configured ? "" : "disabled"}>测试连接</button>
+          ${configured ? `<button type="button" class="ab-btn is-ghost" data-cfg-action="clear">清空凭据</button>` : ""}
+        </div>
+      </div>
+    `;
+  }
+
+  // Drawer rendering
+  const overlay = find("#drawer-overlay");
+  const drawerTabs = find("[data-drawer-tabs]");
+  const drawerBody = find("#drawer-body");
+  const drawerFoot = find("[data-drawer-foot]");
+
+  function openDrawer(type, id = null, extra = {}) {
+    state.drawer = {
+      type,
+      id,
+      tab: extra.tab || "overview",
+      scopeFilter: "all",
+      scopeQuery: "",
+      templateId: extra.templateId || "",
+      pendingTemplate: "",
+      draft: extra.draft || {}
+    };
+    renderDrawer();
+    overlay.hidden = false;
+    appRoot.inert = true;
+    const firstInput = overlay.querySelector("input, select, textarea, button[data-close]");
+    firstInput?.focus();
+  }
+
+  function closeDrawer() {
+    overlay.hidden = true;
+    appRoot.inert = false;
+    state.drawer = null;
+  }
+
+  function renderDrawer() {
+    const d = state.drawer;
+    if (!d) return;
+
+    if (d.type === "project") {
+      const p = getProgram(d.id);
+      const rev = reviewForProgram(p.id);
+      const st = scopeStats(p);
+      const payout = formatPayout(p.payout);
+
+      find("[data-drawer-kicker]").textContent = `${platforms[p.platform]} · ${p.id}`;
+      find("#drawer-title").textContent = p.name;
+      drawerTabs.hidden = false;
+      all("[data-drawer-tabs] button").forEach((b) => {
+        const active = b.dataset.tab === d.tab;
+        b.setAttribute("aria-selected", String(active));
+        if (b.dataset.tab === "scope") b.textContent = st.total ? `范围 ${st.total}` : "范围";
+        if (b.dataset.tab === "changes") b.textContent = p.changes?.length ? `变更 ${p.changes.length}` : "变更";
+      });
+
+      if (d.tab === "overview") {
+        let banner = "";
+        if (p.sync === "error") {
+          banner = `<div class="ab-alert is-red">
+            <div class="ab-alert-content">${icon("alert")}<div><strong>同步异常：</strong>${esc(p.syncError || "远端拉取失败")}</div></div>
+            <button type="button" class="ab-btn is-sm" data-goto-settings="${esc(p.platform)}">去配置</button>
+          </div>`;
+        } else if (p.sync === "unavailable") {
+          banner = `<div class="ab-alert">
+            <div class="ab-alert-content">${icon("info")}<div><strong>来源不可见：</strong>${esc(p.syncError || "已保留本地历史资料。")}</div></div>
+          </div>`;
+        } else if (rev && rev.status === "recheck") {
+          banner = `<div class="ab-alert">
+            <div class="ab-alert-content">${icon("alert")}<div><strong>待复核提醒：</strong>资料已升至 ${esc(p.version)}（上次审阅 ${esc(rev.reviewedVersion || "无")}），建议先看变更再建任务。</div></div>
+            <button type="button" class="ab-btn is-sm" data-switch-tab="changes">看变更</button>
+          </div>`;
+        }
+
+        drawerBody.innerHTML = `
+          ${banner}
+          <div class="ab-summary-strip">
+            <div class="ab-summary-card"><span>提交状态</span><strong>${badge(submissionStates, p.submission)}</strong></div>
+            <div class="ab-summary-card"><span>赏金范围</span><strong>${esc(payout.text)}</strong></div>
+            <div class="ab-summary-card"><span>可测 / 排除范围</span><strong>${st.inCount} 范围内 · ${st.outCount} 排除</strong></div>
+          </div>
+          <section class="ab-detail-group">
+            <div class="ab-detail-group-head"><h3>状态与参与</h3></div>
+            <dl class="ab-facts">
+              <div><dt>项目状态</dt><dd>${badge(programStates, p.status)}</dd></div>
+              <div><dt>项目类型</dt><dd>${esc(programKinds[p.kind || "unknown"])}</dd></div>
+              <div><dt>可见性</dt><dd>${esc(visibilityStates[p.visibility || "unknown"])}</dd></div>
+              <div><dt>参与方式</dt><dd>${esc(participationStates[p.participation || "unknown"])}</dd></div>
+              ${p.sourceStatus ? `<div><dt>平台状态原文</dt><dd><code>${esc(p.sourceStatus)}</code></dd></div>` : ""}
+              <div><dt>对应待办</dt><dd>${rev ? `${badge(reviewStates, rev.status)} <code>${esc(rev.id)}</code>` : "未建待办"}</dd></div>
+            </dl>
+          </section>
+          <section class="ab-detail-group">
+            <div class="ab-detail-group-head"><h3>来源与同步</h3></div>
+            <dl class="ab-facts">
+              <div><dt>外部项目 ID</dt><dd><code>${esc(p.id)}</code></dd></div>
+              <div><dt>资料版本</dt><dd>${esc(p.version)}</dd></div>
+              <div><dt>同步状态</dt><dd>${esc(syncStates[p.sync])}</dd></div>
+              <div><dt>最近成功同步</dt><dd class="ab-time">${esc(p.synced || "—")}</dd></div>
+              <div><dt>平台更新时间</dt><dd class="ab-time">${esc(p.updated || "—")}</dd></div>
+              <div class="is-wide"><dt>官方链接</dt><dd><code>${esc(p.url || "未提供")}</code></dd></div>
+            </dl>
+          </section>
+          <section class="ab-detail-group">
+            <div class="ab-detail-group-head">
+              <h3>规则原文</h3>
+              ${p.policy ? `<button type="button" class="ab-btn is-sm is-ghost" data-copy-text="${esc(p.policy)}" data-copy-msg="已复制规则原文">${icon("copy")}<span>复制规则</span></button>` : ""}
+            </div>
+            <div class="ab-policy-box">${esc(p.policy || "平台未提供规则原文。")}</div>
+          </section>
+        `;
+      } else if (d.tab === "scope") {
+        const scopes = p.scopes || [];
+        const sq = (d.scopeQuery || "").toLowerCase();
+        const filteredScopes = scopes.filter((s) => {
+          if (d.scopeFilter !== "all" && s.stance !== d.scopeFilter) return false;
+          if (sq && !(s.item + " " + (s.note || "")).toLowerCase().includes(sq)) return false;
+          return true;
+        });
+        const inTargets = scopes.filter((s) => s.stance === "in").map((s) => s.item).join("\n");
+
+        drawerBody.innerHTML = `
+          <div class="ab-scope-toolbar">
+            <div class="ab-scope-pills">
+              ${[["all", "全部", scopes.length], ["in", "范围内", st.inCount], ["out", "排除", st.outCount], ["unknown", "待确认", st.unkCount]].map(([k, lbl, n]) =>
+                `<button type="button" class="ab-qtab" data-scope-filter="${k}" aria-pressed="${d.scopeFilter === k}">${lbl} <span class="ab-qtab-num">${n}</span></button>`
+              ).join("")}
+            </div>
+            ${inTargets ? `<button type="button" class="ab-btn is-sm" data-copy-text="${esc(inTargets)}" data-copy-msg="已复制 ${st.inCount} 条范围内目标">${icon("copy")}<span>复制范围内目标</span></button>` : ""}
+          </div>
+          ${scopes.length > 0 ? `<label class="ab-search" style="max-width:none;">${icon("search")}<input type="search" class="ab-input" data-scope-query value="${esc(d.scopeQuery)}" placeholder="过滤范围内域名 / 应用 / 备注..."></label>` : ""}
+          ${filteredScopes.length ? `<ul class="ab-scope-list">${filteredScopes.map((s) => {
+            const noBountyWarn = s.stance === "in" && s.bounty === false;
+            const subTxt = s.submission === true ? "可提交" : s.submission === false ? "不可提交" : "提交资格未提供";
+            const btyTxt = s.bounty === true ? "可获赏金" : s.bounty === false ? "不计赏金" : "赏金资格未提供";
+            return `<li class="ab-scope-card">
+              <div class="ab-scope-top">
+                <span class="ab-scope-target">${esc(s.item)}</span>
+                <div class="ab-inline-badges">
+                  ${noBountyWarn ? `<span class="ab-badge is-amber no-dot">不计赏金</span>` : ""}
+                  ${badge(scopeStates, s.stance)}
+                </div>
+              </div>
+              <div class="ab-scope-meta">
+                <span>类型：<strong>${esc(s.type)}</strong></span>
+                <span>•</span>
+                <span>${esc(subTxt)}</span>
+                <span>•</span>
+                <span>${esc(btyTxt)}</span>
+              </div>
+              ${s.note ? `<p class="ab-hint">${esc(s.note)}</p>` : ""}
+            </li>`;
+          }).join("")}</ul>` : `<p class="ab-hint">当前筛选下没有范围条目。</p>`}
+        `;
+      } else {
+        const changes = p.changes || [];
+        drawerBody.innerHTML = `
+          ${rev && rev.status === "recheck" ? `<div class="ab-alert">
+            <div class="ab-alert-content">${icon("alert")}<div>核对下方版本差异后，可直接确认并更新待办状态。</div></div>
+            <button type="button" class="ab-btn is-sm is-primary" data-quick-confirm-review="${esc(rev.id)}">确认已复核</button>
+          </div>` : ""}
+          ${changes.length ? `<ol class="ab-change-list">${changes.map((c) => `
+            <li class="ab-change-card">
+              <div class="ab-scope-top">
+                <strong>${esc(c.title)} · ${esc(c.version)}</strong>
+                <span class="ab-time">${esc(c.time)}</span>
+              </div>
+              ${(c.diffs || []).length ? c.diffs.map((df) => `
+                <div class="ab-scope-meta" style="margin-top:4px;">
+                  <code>${esc(df.item)}</code>
+                  ${df.before && df.after ? `${badge(scopeStates, df.before)} <span>→</span> ${badge(scopeStates, df.after)}` : ""}
+                  ${df.desc ? `<span>${esc(df.desc)}</span>` : ""}
+                </div>
+              `).join("") : `<span class="ab-hint">基线快照建立，无增量条目变更。</span>`}
+            </li>
+          `).join("")}</ol>` : `<p class="ab-hint">暂无变更记录。</p>`}
+        `;
+      }
+
+      drawerFoot.innerHTML = `
+        <div>
+          ${rev
+            ? `<button type="button" class="ab-btn" data-open-review="${esc(rev.id)}">查看待办 ${esc(rev.id)}</button>`
+            : `<button type="button" class="ab-btn" data-create-review="${esc(p.id)}">加入变更待办</button>`}
+        </div>
+        <div class="ab-drawer-foot-right">
+          <button type="button" class="ab-btn" data-close>关闭</button>
+          <button type="button" class="ab-btn is-primary" data-create-task="${esc(p.id)}">发起渗透任务</button>
+        </div>
+      `;
+      return;
+    }
+
+    drawerTabs.hidden = true;
+
+    if (d.type === "review") {
+      const r = getReview(d.id);
+      const p = getProgram(r.project);
+      const archived = r.status === "archived";
+      const mismatch = r.reviewedVersion && r.reviewedVersion !== r.version;
+
+      find("[data-drawer-kicker]").textContent = `变更待办 · ${r.id}`;
+      find("#drawer-title").textContent = r.title || p.name;
+
+      drawerBody.innerHTML = `
+        ${mismatch ? `<div class="ab-alert"><div class="ab-alert-content">${icon("alert")}<div>项目资料已从 <strong>${esc(r.reviewedVersion)}</strong> 更新到 <strong>${esc(r.version)}</strong>，建议前往项目「变更」标签页核对后再标记已审阅。</div></div></div>` : ""}
+        <dl class="ab-facts">
+          <div><dt>关联项目</dt><dd><strong>${esc(p.name)}</strong> <span class="ab-cell-id">${esc(platforms[p.platform])} · ${esc(p.id)}</span></dd></div>
+          <div><dt>待办状态</dt><dd>${badge(reviewStates, r.status)}</dd></div>
+          <div><dt>关联版本</dt><dd>${esc(r.version)}</dd></div>
+          <div><dt>触发原因</dt><dd>${esc(r.reason)}</dd></div>
+          <div><dt>最近审阅版本</dt><dd>${esc(r.reviewedVersion || "—")}</dd></div>
+          <div><dt>最近审阅时间</dt><dd class="ab-time">${esc(r.reviewed || "—")}</dd></div>
+          <div><dt>创建时间</dt><dd class="ab-time">${esc(r.created)}</dd></div>
+          <div><dt>更新时间</dt><dd class="ab-time">${esc(r.updated)}</dd></div>
+        </dl>
+        <section class="ab-detail-group">
+          <div class="ab-field">
+            <label for="review-note-input">审阅结论与备注</label>
+            <textarea id="review-note-input" placeholder="记录规则限制、不可测资产提示或复核结论..." ${archived ? "readonly" : ""}>${esc(r.note || "")}</textarea>
+          </div>
+        </section>
+      `;
+
+      drawerFoot.innerHTML = `
+        <button type="button" class="ab-btn" data-open-project="${esc(p.id)}">查看项目详情</button>
+        <div class="ab-drawer-foot-right">
+          ${archived ? "" : `
+            <button type="button" class="ab-btn" data-review-action="save-note">保存备注</button>
+            ${r.status === "reviewed"
+              ? `<button type="button" class="ab-btn" data-review-action="archive">归档</button>`
+              : `<button type="button" class="ab-btn is-primary" data-review-action="confirm">标记已审阅</button>`}
+          `}
+          <button type="button" class="ab-btn ${archived || r.status === "reviewed" ? "is-primary" : ""}" data-create-task="${esc(p.id)}">转渗透任务 →</button>
+        </div>
+      `;
+      return;
+    }
+
+    if (d.type === "create-task") {
+      const p = getProgram(d.id);
+      const st = p ? scopeStats(p) : null;
+      const inItems = p ? (p.scopes || []).filter((s) => s.stance === "in") : [];
+      const outItems = p ? (p.scopes || []).filter((s) => s.stance === "out") : [];
+      const nonAccepting = p && p.submission !== "accepting";
+
+      find("[data-drawer-kicker]").textContent = "对接 ARTEX 任务引擎";
+      find("#drawer-title").textContent = "从赏金项目发起渗透任务";
+
+      const progOpts = programs.map((entry) =>
+        `<option value="${esc(entry.id)}" ${entry.id === d.id ? "selected" : ""}>${esc(entry.name)} · ${esc(platforms[entry.platform])} (${esc(submissionStates[entry.submission][0])})</option>`
+      ).join("");
+      const tplOpts = Object.entries(taskTemplates).map(([k, t]) =>
+        `<option value="${k}" ${d.templateId === k ? "selected" : ""}>${esc(t.label)}</option>`
+      ).join("");
+      const catOpts = Object.entries(taskCategories).map(([k, v]) =>
+        `<option value="${k}" ${(d.draft.category || "") === k ? "selected" : ""}>${esc(v)}</option>`
+      ).join("");
+
+      const defaultName = d.draft.name ?? (p ? `${p.name} · 赏金渗透任务` : "");
+      const defaultGoal = d.draft.goal ?? (p ? `围绕 ${p.name} (${p.version}) 授权范围内目标验证高危安全风险。` : "");
+      const defaultDesc = d.draft.description ?? (p ? (p.policy || `针对 ${p.name} 开展常规漏洞发现与验证。`) : "");
+
+      drawerBody.innerHTML = `
+        <form class="ab-form" id="form-create-task">
+          <div class="ab-field">
+            <label for="ct-program">来源赏金项目 <span class="ab-req">*</span></label>
+            <select id="ct-program" name="project" required>
+              <option value="">请选择赏金项目</option>
+              ${progOpts}
+            </select>
+          </div>
+          ${nonAccepting ? `<div class="ab-alert"><div class="ab-alert-content">${icon("alert")}<div>注意：该项目当前提交状态为「<strong>${esc(submissionStates[p.submission][0])}</strong>」，发起测试前请确认是否允许测试。</div></div></div>` : ""}
+          ${p ? `<div class="ab-scope-preview">
+            <div class="ab-scope-top">
+              <strong style="font-size:13px;">范围与拦截自动带入预览（${esc(p.version)}）</strong>
+              <span class="ab-time">${st.inCount} 目标 · ${st.outCount} 拦截排除</span>
+            </div>
+            <div>
+              <div class="ab-hint" style="margin-bottom:4px;">✓ 自动加入任务目标（范围内）：</div>
+              <div class="ab-tag-list">${inItems.length ? inItems.map((s) => `<span class="ab-tag is-in">${esc(s.item)}${s.bounty === false ? " · 不计赏金" : ""}</span>`).join("") : `<span class="ab-hint">暂无明确范围内条目</span>`}</div>
+            </div>
+            <div>
+              <div class="ab-hint" style="margin-bottom:4px;">⊘ 自动写入资产拦截排除（防越界）：</div>
+              <div class="ab-tag-list">${outItems.length ? outItems.map((s) => `<span class="ab-tag is-out">${esc(s.item)}</span>`).join("") : `<span class="ab-hint">无显式排除条目</span>`}</div>
+            </div>
+          </div>` : ""}
+
+          <div class="ab-form-box">
+            <div class="ab-field">
+              <label for="ct-template">任务模板 <span class="ab-opt">可选，预填目标与描述</span></label>
+              <select id="ct-template" name="template">
+                <option value="">不使用模板</option>
+                ${tplOpts}
+              </select>
+            </div>
+            <div data-tpl-confirm hidden class="ab-alert">
+              <div class="ab-alert-content">${icon("alert")}<div>应用模板将覆盖当前已填写的目标、描述、分类和备注，是否继续？</div></div>
+              <div class="ab-actions">
+                <button type="button" class="ab-btn is-sm" data-tpl-choice="keep">保留原内容</button>
+                <button type="button" class="ab-btn is-sm is-primary" data-tpl-choice="apply">确认覆盖</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="ab-field">
+            <label for="ct-name">任务名称 <span class="ab-req">*</span></label>
+            <input id="ct-name" name="name" type="text" required value="${esc(defaultName)}" placeholder="例如：云岬控制台 · Web 赏金渗透">
+          </div>
+          <div class="ab-field">
+            <label for="ct-goal">任务目标 <span class="ab-req">*</span></label>
+            <textarea id="ct-goal" name="goal" required placeholder="填写希望 Agent 达成的测试目标">${esc(defaultGoal)}</textarea>
+          </div>
+          <div class="ab-field">
+            <label for="ct-desc">任务描述 <span class="ab-req">*</span></label>
+            <textarea id="ct-desc" name="description" required placeholder="填写测试范围说明、并发限制及注意事项">${esc(defaultDesc)}</textarea>
+          </div>
+          <div class="ab-cred-grid">
+            <div class="ab-field">
+              <label for="ct-category">任务分类 <span class="ab-opt">可选</span></label>
+              <select id="ct-category" name="category">
+                <option value="">未分类</option>
+                ${catOpts}
+              </select>
+            </div>
+            <div class="ab-field">
+              <label for="ct-workers">Worker 并发数 <span class="ab-opt">可选</span></label>
+              <input id="ct-workers" name="workers" type="number" min="1" max="16" placeholder="默认全局设置" value="${esc(d.draft.workers || "")}">
+            </div>
+          </div>
+          <div class="ab-field">
+            <label for="ct-remark">任务备注 <span class="ab-opt">可选</span></label>
+            <input id="ct-remark" name="remark" type="text" value="${esc(d.draft.remark || "")}" placeholder="例如：速率限制 5 req/s">
+          </div>
+        </form>
+      `;
+
+      drawerFoot.innerHTML = `
+        <span class="ab-hint">提交后将在 ARTEX「任务」列表生成渗透任务</span>
+        <div class="ab-drawer-foot-right">
+          <button type="button" class="ab-btn" data-close>取消</button>
+          <button type="button" class="ab-btn is-primary" data-submit-task ${p ? "" : "disabled"}>创建渗透任务</button>
+        </div>
+      `;
+      return;
+    }
+
+    if (d.type === "create-review") {
+      const available = programs.filter((p) => !reviewForProgram(p.id));
+      const selected = getProgram(d.id) || available[0] || programs[0];
+      const existing = selected ? reviewForProgram(selected.id) : null;
+
+      find("[data-drawer-kicker]").textContent = "赏金待办";
+      find("#drawer-title").textContent = "记录新待办";
+
+      drawerBody.innerHTML = `
+        <form class="ab-form" id="form-create-review">
+          <div class="ab-field">
+            <label for="cr-prog">关联赏金项目 <span class="ab-req">*</span></label>
+            <select id="cr-prog" name="project">
+              ${programs.map((p) => `<option value="${esc(p.id)}" ${selected && p.id === selected.id ? "selected" : ""}>${esc(p.name)} · ${esc(platforms[p.platform])}</option>`).join("")}
+            </select>
+          </div>
+          ${existing ? `<div class="ab-alert is-blue">
+            <div class="ab-alert-content">${icon("info")}<div>该项目已存在待办 <strong>${esc(existing.id)}</strong>（每个项目保留一条待办）。</div></div>
+            <button type="button" class="ab-btn is-sm is-primary" data-open-review="${esc(existing.id)}">查看已有待办</button>
+          </div>` : `
+            <div class="ab-field">
+              <label for="cr-title">待办标题 <span class="ab-opt">可选，默认自动生成</span></label>
+              <input id="cr-title" name="title" type="text" value="${esc(selected ? selected.name + " · 规则与范围审阅" : "")}">
+            </div>
+            <div class="ab-field">
+              <label for="cr-reason">触发原因</label>
+              <select id="cr-reason" name="reason">
+                <option value="手动记录">手动记录</option>
+                <option value="范围核对">范围核对</option>
+                <option value="异常排查">异常排查</option>
+              </select>
+            </div>
+            <div class="ab-field">
+              <label for="cr-note">初步审阅备注 <span class="ab-opt">可选</span></label>
+              <textarea id="cr-note" name="note" placeholder="记录待确认的规则或资格问题..."></textarea>
+            </div>
+          `}
+        </form>
+      `;
+
+      drawerFoot.innerHTML = `
+        <div class="ab-drawer-foot-right">
+          <button type="button" class="ab-btn" data-close>取消</button>
+          ${existing
+            ? `<button type="button" class="ab-btn is-primary" data-open-review="${esc(existing.id)}">打开已有待办</button>`
+            : `<button type="button" class="ab-btn is-primary" data-submit-review>创建待办</button>`}
+        </div>
+      `;
+      return;
+    }
+
+    if (d.type === "spec") {
+      find("[data-drawer-kicker]").textContent = "设计评审与规范";
+      find("#drawer-title").textContent = "v2 原型优化点与字段定义";
+      drawerBody.innerHTML = `
+        <section class="ab-detail-group">
+          <h3>相对原版（v1）的主要优化</h3>
+          <div class="ab-compare-list">
+            <div class="ab-compare-item">
+              <strong>1. 理顺「任务」与「变更待办」的边界</strong>
+              <p>原版侧边栏叫「任务」，但表单创建的却是「赏金待办」，容易与 ARTEX 渗透任务混淆。v2 将其拆分为「变更待办（人工审阅）」与「发起渗透任务（真实任务）」，并自动带入范围内目标和拦截排除规则。</p>
+            </div>
+            <div class="ab-compare-item">
+              <strong>2. 补齐「立即同步」与同步异常排障闭环</strong>
+              <p>原版仅有同步异常状态字样，缺少同步入口和原因说明。v2 增加顶部「立即同步」，且在详情与平台配置联动展示缺失权限（试试在平台配置修复 Bugcrowd 后回来点击立即同步）。</p>
+            </div>
+            <div class="ab-compare-item">
+              <strong>3. 降低筛选心智负担，突出关键决策信息</strong>
+              <p>用「全部 / 接受提交中 / 有待处理待办 / 同步异常」快捷标签替代一上来面对 8 个下拉框；补充排序与一键清空筛选；对「范围内但不计赏金」资产标红/琥珀提示防踩坑。</p>
+            </div>
+            <div class="ab-compare-item">
+              <strong>4. 改善平台配置可操作性与表单填写顺序</strong>
+              <p>取消输入框只读限制，增加密钥明文切换与 Tab 状态指示灯；创建表单改为「必填核心项优先、可选项靠后」，抽屉加宽至 600px。</p>
+            </div>
+          </div>
+        </section>
+        <section class="ab-detail-group">
+          <h3>核心对象字段定义</h3>
+          <table class="ab-spec-table">
+            <thead><tr><th>对象</th><th>核心字段</th><th>显示与规则</th></tr></thead>
+            <tbody>
+              <tr><td><strong>赏金项目</strong></td><td>平台、外部 ID、状态、提交状态、赏金、版本、同步状态</td><td>保留平台原值；金额缺失显示「金额未提供」；支持按范围条目统计。</td></tr>
+              <tr><td><strong>范围条目</strong></td><td>条目原文、类型、范围标注、可提交、可获赏金</td><td>范围标注取范围内/排除/待确认；支持一键复制范围内目标及区分不计赏金。</td></tr>
+              <tr><td><strong>变更待办</strong></td><td>待办 ID、关联项目、关联版本、最近审阅版本、备注</td><td>每个项目保留一条待办；版本不一致时高亮待复核。</td></tr>
+              <tr><td><strong>渗透任务</strong></td><td>目标、拦截排除规则、模板、名称、目标、描述、分类</td><td>从赏金项目发起时自动导入范围内资产与排除拦截清单。</td></tr>
+            </tbody>
+          </table>
+        </section>
+      `;
+      drawerFoot.innerHTML = `<div class="ab-drawer-foot-right"><button type="button" class="ab-btn is-primary" data-close>知道了</button></div>`;
+    }
+  }
+
+  // Event delegation
+  document.addEventListener("click", (e) => {
+    const btn = e.target.closest("button, [data-close], [data-row-project], [data-row-review]");
+    if (!btn) return;
+
+    if (btn.matches("[data-close]")) {
+      closeDrawer();
+      return;
+    }
+
+    if (btn.matches("[data-toggle-theme]")) {
+      theme = theme === "dark" ? "light" : "dark";
+      applyTheme();
+      return;
+    }
+
+    if (btn.matches("[data-open-spec]")) {
+      openDrawer("spec");
+      return;
+    }
+
+    if (btn.dataset.view) {
+      setView(btn.dataset.view);
+      return;
+    }
+
+    if (btn.dataset.quickTab) {
+      state.quickTab = btn.dataset.quickTab;
+      renderCatalog();
+      return;
+    }
+
+    if (btn.dataset.reviewTab) {
+      state.reviewTab = btn.dataset.reviewTab;
+      find('[data-filter="reviewStatus"]').value = "";
+      renderReviews();
+      return;
+    }
+
+    if (btn.matches("[data-more-filters]")) {
+      const extra = find("#extra-filters");
+      const open = extra.hidden;
+      extra.hidden = !open;
+      btn.setAttribute("aria-expanded", String(open));
+      return;
+    }
+
+    if (btn.matches("[data-reset-filters]")) {
+      state.quickTab = "all";
+      find('[data-filter="query"]').value = "";
+      all('[data-screen="catalog"] select[data-filter]').forEach((s) => { s.value = ""; });
+      renderCatalog();
+      return;
+    }
+
+    if (btn.matches("[data-sync-now]")) {
+      const iconEl = find("[data-sync-icon]");
+      iconEl.classList.add("is-spinning");
+      btn.disabled = true;
+      setTimeout(() => {
+        iconEl.classList.remove("is-spinning");
+        btn.disabled = false;
+        state.lastSync = "15:02";
+        const bc = connections.bugcrowd;
+        const bcFixed = bc.state === "connected";
+        const target = getProgram("demo-bc-019");
+        if (bcFixed && target && target.sync === "error") {
+          target.sync = "synced";
+          target.status = "active";
+          target.submission = "accepting";
+          target.visibility = "public";
+          target.participation = "open";
+          target.payout = { currency: "USD", min: 200, max: 3500 };
+          target.synced = "2026-11-28 15:02";
+          target.scopes = [{ item: "studio.perchdesign.example", type: "域名", stance: "in", submission: true, bounty: true }];
+          delete target.syncError;
+          showToast("同步完成：已恢复「栖木设计台」项目资料");
+        } else if (!bcFixed) {
+          showToast("HackerOne 已更新；Bugcrowd 仍因权限不足跳过部分项目", "alert");
+        } else {
+          showToast("已完成全平台增量同步，暂无新变更");
+        }
+        updateGlobalBadges();
+        renderCatalog();
+        if (state.drawer?.type === "project") renderDrawer();
+      }, 450);
+      return;
+    }
+
+    if (btn.dataset.openProject) {
+      openDrawer("project", btn.dataset.openProject);
+      return;
+    }
+    if (btn.dataset.openReview) {
+      openDrawer("review", btn.dataset.openReview);
+      return;
+    }
+    if ("createTask" in btn.dataset) {
+      openDrawer("create-task", btn.dataset.createTask || programs[0].id);
+      return;
+    }
+    if ("createReview" in btn.dataset) {
+      openDrawer("create-review", btn.dataset.createReview || "");
+      return;
+    }
+
+    if (btn.dataset.provider) {
+      state.provider = btn.dataset.provider;
+      state.secretVisible = false;
+      renderSettings();
+      return;
+    }
+
+    if (btn.matches("[data-toggle-secret]")) {
+      state.secretVisible = !state.secretVisible;
+      const input = find("[data-cfg-secret]");
+      if (input) input.type = state.secretVisible ? "text" : "password";
+      btn.innerHTML = icon(state.secretVisible ? "eyeOff" : "eye");
+      return;
+    }
+
+    if (btn.dataset.cfgAction) {
+      const action = btn.dataset.cfgAction;
+      const spec = credentialSpecs[state.provider];
+      const conn = connections[state.provider];
+      const idEl = find("[data-cfg-id]");
+      const secEl = find("[data-cfg-secret]");
+
+      if (action === "example") {
+        if (idEl) idEl.value = spec.sampleId;
+        if (secEl) secEl.value = spec.sampleSecret;
+        showToast(`已填入 ${platforms[state.provider]} 示例凭据，请点击保存`, "info");
+      } else if (action === "save") {
+        const secVal = secEl?.value.trim() || "";
+        const idVal = idEl?.value.trim() || "";
+        if (!secVal || (spec.idLabel && !idVal)) {
+          showToast("请填写完整的凭据字段", "alert");
+          return;
+        }
+        conn.identifier = idVal;
+        conn.secret = secVal;
+        conn.state = "unchecked";
+        delete conn.errorMsg;
+        updateGlobalBadges();
+        renderSettings();
+        showToast(`已保存 ${platforms[state.provider]} 凭据，建议测试连接`);
+      } else if (action === "test") {
+        conn.verified = "2026-11-28 15:02";
+        const isOldBad = state.provider === "bugcrowd" && conn.identifier === "demo-bc-old";
+        conn.state = isOldBad ? "permission" : "connected";
+        if (isOldBad) {
+          conn.errorMsg = "凭据缺少 read:engagement_list 权限，部分项目无法更新。";
+          showToast("连接测试失败：缺少 read:engagement_list 权限", "alert");
+        } else {
+          delete conn.errorMsg;
+          showToast(`${platforms[state.provider]} 连接验证通过`);
+        }
+        updateGlobalBadges();
+        renderSettings();
+      } else if (action === "clear") {
+        conn.identifier = "";
+        conn.secret = "";
+        conn.state = "";
+        conn.verified = "";
+        delete conn.errorMsg;
+        updateGlobalBadges();
+        renderSettings();
+        showToast(`已清除 ${platforms[state.provider]} 凭据`);
+      }
+      return;
+    }
+
+    if (btn.dataset.tab || btn.dataset.switchTab) {
+      state.drawer.tab = btn.dataset.tab || btn.dataset.switchTab;
+      renderDrawer();
+      return;
+    }
+
+    if (btn.dataset.scopeFilter) {
+      state.drawer.scopeFilter = btn.dataset.scopeFilter;
+      renderDrawer();
+      return;
+    }
+
+    if (btn.dataset.gotoSettings) {
+      state.provider = btn.dataset.gotoSettings;
+      closeDrawer();
+      setView("settings");
+      renderSettings();
+      return;
+    }
+
+    if (btn.dataset.copyText !== undefined) {
+      const txt = btn.dataset.copyText;
+      if (navigator.clipboard?.writeText) navigator.clipboard.writeText(txt).catch(() => {});
+      showToast(btn.dataset.copyMsg || "已复制到剪贴板");
+      return;
+    }
+
+    if (btn.dataset.quickConfirmReview) {
+      const r = getReview(btn.dataset.quickConfirmReview);
+      if (r) {
+        r.status = "reviewed";
+        r.reviewedVersion = r.version;
+        r.reviewed = "2026-11-28 15:02";
+        r.updated = "2026-11-28 15:02";
+        updateGlobalBadges();
+        renderCatalog();
+        renderReviews();
+        renderDrawer();
+        showToast(`已确认复核 ${r.id}（${r.version}）`);
+      }
+      return;
+    }
+
+    if (btn.dataset.reviewAction) {
+      const r = getReview(state.drawer.id);
+      const act = btn.dataset.reviewAction;
+      r.note = find("#review-note-input")?.value.trim() || "";
+      r.updated = "2026-11-28 15:02";
+      if (act === "confirm") {
+        r.status = "reviewed";
+        r.reviewed = "2026-11-28 15:02";
+        r.reviewedVersion = r.version;
+        showToast(`已标记 ${r.id} 为已审阅`);
+      } else if (act === "archive") {
+        r.status = "archived";
+        showToast(`已归档 ${r.id}`);
+      } else {
+        showToast("已保存审阅备注");
+      }
+      updateGlobalBadges();
+      renderCatalog();
+      renderReviews();
+      renderDrawer();
+      return;
+    }
+
+    if (btn.dataset.tplChoice) {
+      const form = find("#form-create-task");
+      if (btn.dataset.tplChoice === "apply" && state.drawer.pendingTemplate) {
+        const tpl = taskTemplates[state.drawer.pendingTemplate];
+        form.elements.goal.value = tpl.goal;
+        form.elements.description.value = tpl.description;
+        form.elements.category.value = tpl.category;
+        form.elements.remark.value = tpl.remark;
+        state.drawer.templateId = state.drawer.pendingTemplate;
+        showToast(`已应用模板「${tpl.label}」`);
+      } else {
+        form.elements.template.value = state.drawer.templateId || "";
+      }
+      state.drawer.pendingTemplate = "";
+      find("[data-tpl-confirm]").hidden = true;
+      return;
+    }
+
+    if (btn.matches("[data-submit-task]")) {
+      const form = find("#form-create-task");
+      if (!form.reportValidity()) return;
+      const prog = getProgram(form.elements.project.value);
+      if (!prog) return;
+      const id = "TASK-" + String(state.nextTaskSeq++).padStart(3, "0");
+      const inTargets = (prog.scopes || []).filter((s) => s.stance === "in").map((s) => s.item);
+      const outTargets = (prog.scopes || []).filter((s) => s.stance === "out").map((s) => s.item);
+      artexTasks.unshift({
+        id,
+        name: form.elements.name.value.trim(),
+        projectId: prog.id,
+        category: form.elements.category.value || "general",
+        targets: inTargets,
+        exclusions: outTargets,
+        status: "running",
+        created: "2026-11-28 15:02",
+        goal: form.elements.goal.value.trim(),
+        description: form.elements.description.value.trim()
+      });
+      updateGlobalBadges();
+      renderTasks();
+      closeDrawer();
+      setView("tasks");
+      showToast(`已创建渗透任务 ${id}（导入 ${inTargets.length} 个目标、${outTargets.length} 条拦截规则）`);
+      return;
+    }
+
+    if (btn.matches("[data-submit-review]")) {
+      const form = find("#form-create-review");
+      const prog = getProgram(form.elements.project.value);
+      if (!prog) return;
+      const existing = reviewForProgram(prog.id);
+      if (existing) {
+        openDrawer("review", existing.id);
+        return;
+      }
+      const id = "BP-" + String(state.nextReviewSeq++).padStart(3, "0");
+      reviews.unshift({
+        id,
+        project: prog.id,
+        title: form.elements.title.value.trim() || `${prog.name} · 规则与范围审阅`,
+        status: "pending",
+        version: prog.version,
+        reason: form.elements.reason.value,
+        created: "2026-11-28 15:02",
+        updated: "2026-11-28 15:02",
+        note: form.elements.note.value.trim()
+      });
+      updateGlobalBadges();
+      renderCatalog();
+      renderReviews();
+      setView("reviews");
+      openDrawer("review", id);
+      showToast(`已创建变更待办 ${id}`);
+      return;
+    }
+
+    // Row click (excluding button column)
+    if (!e.target.closest("[data-stop-row]")) {
+      if (btn.dataset.rowProject) openDrawer("project", btn.dataset.rowProject);
+      else if (btn.dataset.rowReview) openDrawer("review", btn.dataset.rowReview);
+    }
+  });
+
+  document.addEventListener("input", (e) => {
+    if (e.target.matches('[data-filter="query"]')) renderCatalog();
+    else if (e.target.matches('[data-filter="reviewQuery"]')) renderReviews();
+    else if (e.target.matches("[data-scope-query]")) {
+      state.drawer.scopeQuery = e.target.value;
+      const val = e.target.value;
+      const pos = e.target.selectionStart;
+      renderDrawer();
+      const restored = find("[data-scope-query]");
+      if (restored) {
+        restored.focus();
+        restored.setSelectionRange(pos, pos);
+      }
+    }
+  });
+
+  document.addEventListener("change", (e) => {
+    if (e.target.matches('[data-screen="catalog"] select[data-filter]')) renderCatalog();
+    else if (e.target.matches('[data-filter="reviewStatus"]')) {
+      state.reviewTab = e.target.value || "all";
+      renderReviews();
+    } else if (e.target.matches('[data-sort="catalog"]')) {
+      state.sort = e.target.value;
+      renderCatalog();
+    } else if (e.target.id === "ct-program") {
+      const form = e.target.form;
+      state.drawer.draft = {
+        category: form.elements.category.value,
+        workers: form.elements.workers.value,
+        remark: form.elements.remark.value
+      };
+      state.drawer.id = e.target.value;
+      renderDrawer();
+      find("#ct-program")?.focus();
+    } else if (e.target.id === "ct-template") {
+      const tplId = e.target.value;
+      const form = e.target.form;
+      if (!tplId) {
+        state.drawer.templateId = "";
+        return;
+      }
+      const tpl = taskTemplates[tplId];
+      const hasEdits = Boolean(form.elements.goal.value.trim() || form.elements.description.value.trim());
+      if (hasEdits) {
+        state.drawer.pendingTemplate = tplId;
+        find("[data-tpl-confirm]").hidden = false;
+      } else {
+        form.elements.goal.value = tpl.goal;
+        form.elements.description.value = tpl.description;
+        form.elements.category.value = tpl.category;
+        form.elements.remark.value = tpl.remark;
+        state.drawer.templateId = tplId;
+        showToast(`已应用模板「${tpl.label}」`);
+      }
+    } else if (e.target.id === "cr-prog") {
+      state.drawer.id = e.target.value;
+      renderDrawer();
+    }
+  });
+
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && state.drawer) {
+      closeDrawer();
+    }
+  });
+
+  // Boot
+  initSelectOptions();
+  updateGlobalBadges();
+  renderCatalog();
+  renderReviews();
+  renderTasks();
+  renderSettings();
+})();
+</script>
+</body>
+</html>
