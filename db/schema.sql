@@ -1700,3 +1700,102 @@ CREATE TABLE IF NOT EXISTS mcp_audit_log (
     duration_ms BIGINT NOT NULL DEFAULT 0,
     created_at  TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+
+-- Bug bounty catalog.
+CREATE TABLE IF NOT EXISTS bounty_providers (
+    provider          TEXT PRIMARY KEY CHECK (provider IN ('intigriti','hackerone','bugcrowd')),
+    token_id          TEXT NOT NULL DEFAULT '',
+    token_secret      TEXT NOT NULL CHECK (token_secret <> ''),
+    token_hint        TEXT NOT NULL DEFAULT '',
+    revision          BIGINT NOT NULL DEFAULT 1,
+    connection_state  TEXT NOT NULL DEFAULT 'unchecked'
+                      CHECK (connection_state IN ('unchecked','connected','permission','error')),
+    error_code        TEXT NOT NULL DEFAULT '',
+    error_message     TEXT NOT NULL DEFAULT '',
+    last_verified_at  TIMESTAMPTZ,
+    created_at        TIMESTAMPTZ NOT NULL DEFAULT now(),
+    updated_at        TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+DROP TRIGGER IF EXISTS trg_bounty_providers_upd ON bounty_providers;
+CREATE TRIGGER trg_bounty_providers_upd BEFORE UPDATE ON bounty_providers
+    FOR EACH ROW EXECUTE FUNCTION set_updated_at();
+
+CREATE TABLE IF NOT EXISTS bounty_programs (
+    id                  BIGSERIAL PRIMARY KEY,
+    provider            TEXT NOT NULL CHECK (provider IN ('intigriti','hackerone','bugcrowd')),
+    external_id         TEXT NOT NULL CHECK (external_id <> ''),
+    name                TEXT NOT NULL CHECK (name <> ''),
+    url                 TEXT NOT NULL DEFAULT '',
+    status              TEXT NOT NULL DEFAULT 'unknown'
+                        CHECK (status IN ('draft','launching','launch_paused','active','paused',
+                                          'finalizing','ended','canceling','canceled','unknown')),
+    submission_status   TEXT NOT NULL DEFAULT 'unknown'
+                        CHECK (submission_status IN ('not_open','accepting','paused','closed','unknown')),
+    visibility          TEXT NOT NULL DEFAULT 'unknown'
+                        CHECK (visibility IN ('public','registered','private','unknown')),
+    participation       TEXT NOT NULL DEFAULT 'unknown'
+                        CHECK (participation IN ('open','application','invitation','unknown')),
+    kind                TEXT NOT NULL DEFAULT 'unknown' CHECK (kind IN ('bounty','vdp','other','unknown')),
+    payout_currency     TEXT NOT NULL DEFAULT '',
+    payout_min          NUMERIC,
+    payout_max          NUMERIC,
+    source_status       TEXT NOT NULL DEFAULT '',
+    policy_text         TEXT NOT NULL DEFAULT '',
+    version             INTEGER NOT NULL CHECK (version >= 1),
+    content_hash        TEXT NOT NULL,
+    sync_status         TEXT NOT NULL DEFAULT 'synced' CHECK (sync_status IN ('synced','error','unavailable')),
+    sync_error          TEXT NOT NULL DEFAULT '',
+    last_synced_at      TIMESTAMPTZ NOT NULL DEFAULT now(),
+    platform_updated_at TIMESTAMPTZ,
+    created_at          TIMESTAMPTZ NOT NULL DEFAULT now(),
+    updated_at          TIMESTAMPTZ NOT NULL DEFAULT now(),
+    UNIQUE (provider, external_id)
+);
+CREATE INDEX IF NOT EXISTS idx_bounty_programs_synced ON bounty_programs(last_synced_at DESC, id DESC);
+CREATE INDEX IF NOT EXISTS idx_bounty_programs_sync_status ON bounty_programs(sync_status);
+DROP TRIGGER IF EXISTS trg_bounty_programs_upd ON bounty_programs;
+CREATE TRIGGER trg_bounty_programs_upd BEFORE UPDATE ON bounty_programs
+    FOR EACH ROW EXECUTE FUNCTION set_updated_at();
+
+CREATE TABLE IF NOT EXISTS bounty_scopes (
+    id                  BIGSERIAL PRIMARY KEY,
+    program_id          BIGINT NOT NULL REFERENCES bounty_programs(id) ON DELETE CASCADE,
+    item                TEXT NOT NULL CHECK (item <> ''),
+    asset_type          TEXT NOT NULL DEFAULT 'unknown',
+    stance              TEXT NOT NULL DEFAULT 'unknown' CHECK (stance IN ('in','out','unknown')),
+    submission_eligible BOOLEAN,
+    bounty_eligible     BOOLEAN,
+    note                TEXT NOT NULL DEFAULT '',
+    created_at          TIMESTAMPTZ NOT NULL DEFAULT now(),
+    updated_at          TIMESTAMPTZ NOT NULL DEFAULT now(),
+    UNIQUE (program_id, asset_type, item)
+);
+DROP TRIGGER IF EXISTS trg_bounty_scopes_upd ON bounty_scopes;
+CREATE TRIGGER trg_bounty_scopes_upd BEFORE UPDATE ON bounty_scopes
+    FOR EACH ROW EXECUTE FUNCTION set_updated_at();
+
+-- Keep historical review tables available when restoring backups.
+CREATE TABLE IF NOT EXISTS bounty_program_changes (
+    id         BIGSERIAL PRIMARY KEY,
+    program_id BIGINT NOT NULL REFERENCES bounty_programs(id) ON DELETE CASCADE,
+    version    INTEGER NOT NULL CHECK (version >= 1),
+    title      TEXT NOT NULL,
+    diffs      JSONB NOT NULL DEFAULT '[]',
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    UNIQUE (program_id, version)
+);
+
+CREATE TABLE IF NOT EXISTS bounty_reviews (
+    id               BIGSERIAL PRIMARY KEY,
+    code             TEXT GENERATED ALWAYS AS ('BP-' || lpad(id::text, greatest(3, length(id::text)), '0')) STORED UNIQUE,
+    program_id       BIGINT NOT NULL UNIQUE REFERENCES bounty_programs(id) ON DELETE CASCADE,
+    title            TEXT NOT NULL,
+    status           TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','recheck','reviewed','archived')),
+    reason           TEXT NOT NULL,
+    program_version  INTEGER NOT NULL CHECK (program_version >= 1),
+    reviewed_version INTEGER,
+    reviewed_at      TIMESTAMPTZ,
+    note             TEXT NOT NULL DEFAULT '',
+    created_at       TIMESTAMPTZ NOT NULL DEFAULT now(),
+    updated_at       TIMESTAMPTZ NOT NULL DEFAULT now()
+);

@@ -49,6 +49,8 @@ type Server struct {
 	lastCPUUse uint64
 	lastCPUAt  time.Time
 
+	bountySyncMu sync.Mutex
+
 	skillDir  string // root directory for skill subdirectories
 	jwtKey    []byte // HS256 signing key loaded from / generated into dataDir/jwt.key
 	basicAuth basicAuthGate
@@ -1102,6 +1104,14 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/mcp/{id}/refresh", s.pgRefreshMCP)
 	// 资产同步 — ScopeSentry 数据源
 	mux.HandleFunc("GET /api/sync/scopesentry/status", s.syncSSStatus)
+	mux.HandleFunc("GET /api/bounty/providers", s.listBountyProviders)
+	mux.HandleFunc("PUT /api/bounty/providers/{provider}", s.putBountyProvider)
+	mux.HandleFunc("DELETE /api/bounty/providers/{provider}", s.deleteBountyProvider)
+	mux.HandleFunc("POST /api/bounty/providers/{provider}/test", s.testBountyProvider)
+	mux.HandleFunc("GET /api/bounty/programs", s.listBountyPrograms)
+	mux.HandleFunc("GET /api/bounty/programs/{id}", s.getBountyProgram)
+	mux.HandleFunc("POST /api/bounty/programs/{id}/launch-task", s.launchBountyTask)
+	mux.HandleFunc("POST /api/bounty/sync", s.syncBounty)
 	mux.HandleFunc("POST /api/sync/scopesentry/datasource", s.syncSSDatasource)
 	mux.HandleFunc("GET /api/sync/scopesentry/projects", s.syncSSProjects)
 	mux.HandleFunc("GET /api/sync/scopesentry/tasks", s.syncSSTasks)
