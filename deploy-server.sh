@@ -57,7 +57,39 @@ else
   LAUNCHER="./artex"
   warn "未找到 ./start.sh：直接后台运行 ./artex（无崩溃自动重启）"
 fi
-command -v docker >/dev/null 2>&1 || die "未安装 docker"
+# 与 install.sh 一致：缺 docker 就自动装，而不是让用户手动折腾。
+ensure_docker(){
+  if command -v docker >/dev/null 2>&1; then
+    ok "已检测到 docker：$(docker --version 2>/dev/null)"
+    return
+  fi
+  warn "未检测到 docker，自动安装中…"
+  case "$(uname -s)" in
+    Linux)
+      if command -v curl >/dev/null 2>&1 && curl -fsSL https://get.docker.com -o /tmp/get-docker.sh 2>/dev/null; then
+        # 国内服务器优先走阿里云镜像，失败再退回官方源。
+        sh /tmp/get-docker.sh --mirror Aliyun 2>/dev/null || sh /tmp/get-docker.sh 2>/dev/null || true
+        rm -f /tmp/get-docker.sh
+      fi
+      if ! command -v docker >/dev/null 2>&1; then
+        if command -v apt-get >/dev/null 2>&1; then
+          apt-get update && apt-get install -y docker.io
+        elif command -v yum >/dev/null 2>&1; then
+          yum install -y docker
+        else
+          die "自动安装 docker 失败，请手动安装后重试"
+        fi
+      fi
+      systemctl enable --now docker 2>/dev/null || true
+      command -v docker >/dev/null 2>&1 || die "docker 安装失败，请手动安装后重试"
+      ok "docker 安装完成：$(docker --version 2>/dev/null)"
+      ;;
+    *)
+      die "仅支持在 Linux 上自动安装 docker，请手动安装后重试"
+      ;;
+  esac
+}
+ensure_docker
 
 # ── PostgreSQL ──────────────────────────────────────────────────────────
 if [ -z "${PG_PASSWORD:-}" ]; then
