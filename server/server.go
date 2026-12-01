@@ -4690,7 +4690,7 @@ func cors(next http.Handler) http.Handler {
 		}
 		w.Header().Add("Vary", "Origin")
 		w.Header().Set("Access-Control-Allow-Methods", "GET,POST,PUT,DELETE,OPTIONS")
-		w.Header().Set("Access-Control-Allow-Headers", "Content-Type, Authorization")
+		w.Header().Set("Access-Control-Allow-Headers", "Content-Type, Authorization, X-Artex-Access-Token")
 		if r.Method == http.MethodOptions {
 			w.WriteHeader(204)
 			return

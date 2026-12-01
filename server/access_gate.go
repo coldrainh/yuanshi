@@ -56,6 +56,17 @@ func (s *Server) requireAccessToken(next http.Handler) http.Handler {
 		}
 		w.Header().Set("Cache-Control", "no-store")
 
+		// CORS 预检请求不含任何凭据：浏览器在预检阶段只询问「是否允许携带某个
+		// 自定义头」，不会真的带上 cookie 或该 header。若在此拦截，跨域客户端
+		// （如浏览器内的 MCP 控制台、跨端口 dev 页面）将永远无法通过预检，即使
+		// 它本可携带 X-Artex-Access-Token 敲门。放行给内层 cors 中间件，其响应
+		// （204 + 通用 CORS 头）不含任何 ARTEX 指纹。仅在带 Origin 时放行，普通
+		// 的 OPTIONS 探测（无 Origin）仍返回 404。
+		if r.Method == http.MethodOptions && r.Header.Get("Origin") != "" {
+			next.ServeHTTP(w, r)
+			return
+		}
+
 		// 已通过 cookie 或 header 敲门成功。
 		if validAccessTokenCookie(r, token) || accessTokenEqual(r.Header.Get(accessTokenHeader), token) {
 			next.ServeHTTP(w, r)

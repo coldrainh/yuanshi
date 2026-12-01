@@ -120,6 +120,30 @@ func TestAccessTokenGateQueryRedirectAndCookie(t *testing.T) {
 	}
 }
 
+func TestAccessTokenGateAllowsCorsPreflight(t *testing.T) {
+	s := &Server{accessToken: "s3cret-token"}
+	next := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusNoContent)
+	})
+	h := s.requireAccessToken(next)
+
+	// 带 Origin 的 OPTIONS 预检必须放行，让内层 cors 中间件处理。
+	w := httptest.NewRecorder()
+	r := httptest.NewRequest(http.MethodOptions, "/api/health", nil)
+	r.Header.Set("Origin", "http://localhost:3000")
+	h.ServeHTTP(w, r)
+	if w.Code != http.StatusNoContent {
+		t.Fatalf("preflight should pass through, got %d", w.Code)
+	}
+
+	// 无 Origin 的 OPTIONS 探测仍应 404，避免绕过门卫。
+	w = httptest.NewRecorder()
+	h.ServeHTTP(w, httptest.NewRequest(http.MethodOptions, "/api/health", nil))
+	if w.Code != http.StatusNotFound {
+		t.Fatalf("probe OPTIONS should be rejected, got %d", w.Code)
+	}
+}
+
 func TestRandomAccessToken(t *testing.T) {
 	a := RandomAccessToken()
 	b := RandomAccessToken()
