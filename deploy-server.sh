@@ -235,11 +235,11 @@ PY
 try_pull(){
   local img="$1" t="${2:-$PG_PULL_TIMEOUT}" logf rc=0
   logf="$(mktemp)"
-  info "拉取镜像 $img（超时 ${t}s）…"
+  info "拉取镜像 $img（超时 ${t}s，失败会自动换源）…"
   if command -v timeout >/dev/null 2>&1; then
-    timeout "$t" docker pull "$img" >"$logf" 2>&1 || rc=$?
+    timeout "$t" docker pull "$img" 2>&1 | tee "$logf" || rc=$?
   else
-    docker pull "$img" >"$logf" 2>&1 || rc=$?
+    docker pull "$img" 2>&1 | tee "$logf" || rc=$?
   fi
   if [ "$rc" -eq 0 ]; then
     ok "镜像就绪：$img"
