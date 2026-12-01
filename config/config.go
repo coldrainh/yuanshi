@@ -156,7 +156,9 @@ func PostgresDSN() (dsn, source string, err error) {
 // An empty result means the gate is disabled: every request is served normally,
 // which keeps the default behaviour backwards-compatible. A non-empty token arms
 // the outermost HTTP gate — requests that do not present it get an anonymous 404
-// so network-mapping scanners cannot fingerprint the ARTEX instance.
+// so network-mapping scanners cannot fingerprint the ARTEX instance. The special
+// value "auto" asks the caller to mint a fresh random token per start (see
+// server.RandomAccessToken), so the token changes on every boot.
 func AccessToken() string {
 	if v := strings.TrimSpace(os.Getenv("ARTEX_ACCESS_TOKEN")); v != "" {
 		return v

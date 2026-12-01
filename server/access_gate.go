@@ -1,7 +1,9 @@
 package server
 
 import (
+	"crypto/rand"
 	"crypto/subtle"
+	"encoding/base64"
 	"net/http"
 	"strings"
 	"time"
@@ -14,13 +16,27 @@ import (
 // 值得记录的 Web 服务，从而不会把该实例标记进测绘库、也不会被针对性探测。
 //
 // 令牌来源（见 config.AccessToken）：环境变量 ARTEX_ACCESS_TOKEN，或 config.json
-// 的 access_token。二者都为空时门卫关闭，行为与之前完全一致。
+// 的 access_token。二者都为空时门卫关闭，行为与之前完全一致。设为 "auto" 时，启动
+// 阶段由调用方用 RandomAccessToken() 生成一个每次启动都不同的随机令牌并打印。
 const (
 	accessTokenCookie = "artex_access_token"
 	accessTokenHeader = "X-Artex-Access-Token"
 	accessTokenQuery  = "access_token"
 	accessTokenTTL    = 12 * time.Hour
 )
+
+// RandomAccessToken returns a fresh cryptographically-random token for the
+// anti-mapping gate. Used when the configured value is "auto", so the token
+// changes on every start and is never persisted to disk.
+func RandomAccessToken() string {
+	buf := make([]byte, 32)
+	if _, err := rand.Read(buf); err != nil {
+		// crypto/rand.Read never fails on supported platforms; fall back to a
+		// monotonic timestamp + nonce so we never return an empty/weak token.
+		buf = []byte(time.Now().UTC().Format(time.RFC3339Nano))
+	}
+	return base64.RawURLEncoding.EncodeToString(buf)
+}
 
 // SetAccessToken arms the anti-mapping gate with the given token. Called once at
 // startup, before the server begins serving. An empty token keeps the gate

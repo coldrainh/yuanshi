@@ -120,6 +120,28 @@ func TestAccessTokenGateQueryRedirectAndCookie(t *testing.T) {
 	}
 }
 
+func TestRandomAccessToken(t *testing.T) {
+	a := RandomAccessToken()
+	b := RandomAccessToken()
+	if a == "" || b == "" {
+		t.Fatal("token must not be empty")
+	}
+	if a == b {
+		t.Fatal("two consecutive tokens must differ")
+	}
+	// 32 random bytes → base64.RawURLEncoding = 43 chars, URL-safe alphabet.
+	if len(a) != 43 || len(b) != 43 {
+		t.Fatalf("unexpected token length: %d, %d", len(a), len(b))
+	}
+	for _, tok := range []string{a, b} {
+		for _, ch := range tok {
+			if !(ch >= 'A' && ch <= 'Z' || ch >= 'a' && ch <= 'z' || ch >= '0' && ch <= '9' || ch == '-' || ch == '_') {
+				t.Fatalf("non-url-safe character %q in token", ch)
+			}
+		}
+	}
+}
+
 func TestAccessTokenGateProtectsWholeHandler(t *testing.T) {
 	s := &Server{jwtKey: []byte("gate-http-test-signing-key-32ch"), accessToken: "top-secret"}
 	h := s.Handler()

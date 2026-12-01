@@ -123,8 +123,12 @@ func run() int {
 	srv := server.New(ctx, mgr, skillDir, *dataDir, config.BaseDir())
 	defer srv.Close()
 	// 防测绘访问令牌门卫（环境变量 ARTEX_ACCESS_TOKEN / config.json access_token）。
-	// 未配置时门卫透明关闭。
+	// 未配置时门卫透明关闭；设为 "auto" 时每次启动随机生成一个令牌并打印。
 	if token := config.AccessToken(); token != "" {
+		if token == "auto" {
+			token = server.RandomAccessToken()
+			log.Printf("[config] 已自动生成防测绘访问令牌（每次启动随机）: %s", token)
+		}
 		srv.SetAccessToken(token)
 		log.Printf("[config] 已启用访问令牌门卫（防测绘）：请求需携带 access_token，否则返回无指纹 404")
 	}
