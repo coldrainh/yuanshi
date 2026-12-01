@@ -1,0 +1,151 @@
+#!/usr/bin/env bash
+# ARTEX 服务器部署脚本：本地编译的单二进制 + Docker PostgreSQL。
+#
+# 前置：在本地交叉编译并上传以下文件到同一目录：
+#   ./build.sh --target linux/amd64
+#   scp dist/artex-linux-amd64/artex root@server:/opt/artex/
+#   scp start.sh deploy-server.sh root@server:/opt/artex/
+#   scp -r skills root@server:/opt/artex/     # 可选
+#
+# 用法：
+#   ./deploy-server.sh                        首次部署 / 重启
+#   PG_PASSWORD='强密码' ./deploy-server.sh    指定数据库密码
+#   ARTEX_ACCESS_TOKEN=固定令牌 ./deploy-server.sh
+#   ARTEX_ACCESS_TOKEN= ./deploy-server.sh     关闭门卫
+#
+# 可配置环境变量：
+#   ARTEX_ADDR         监听地址（默认 :8787）
+#   ARTEX_PROXY        流量录制代理（默认 127.0.0.1:8788）
+#   ARTEX_ACCESS_TOKEN 门卫令牌（默认 auto=每次启动随机；空=关闭）
+#   PG_CONTAINER       PostgreSQL 容器名（默认 artex-pg）
+#   PG_USER / PG_DB    （默认 artex / artex）
+#   PG_PASSWORD        （默认自动生成并持久化到 .pg-password）
+#   PG_PORT            宿主机端口（默认 5432，只绑 127.0.0.1）
+#   PG_IMAGE           （默认 postgres:16-alpine）
+set -euo pipefail
+cd "$(cd "$(dirname "$0")" && pwd)"
+
+info(){ printf '\033[36m[*]\033[0m %s\n' "$*"; }
+ok(){   printf '\033[32m[+]\033[0m %s\n' "$*"; }
+warn(){ printf '\033[33m[!]\033[0m %s\n' "$*"; }
+die(){  printf '\033[31m[x]\033[0m %s\n' "$*" >&2; exit 1; }
+rand(){ head -c 18 /dev/urandom | base64 | tr -dc 'A-Za-z0-9' | head -c 24; }
+
+ARTEX_ADDR="${ARTEX_ADDR:-:8787}"
+ARTEX_PROXY="${ARTEX_PROXY:-127.0.0.1:8788}"
+ARTEX_ACCESS_TOKEN="${ARTEX_ACCESS_TOKEN:-auto}"
+PG_CONTAINER="${PG_CONTAINER:-artex-pg}"
+PG_USER="${PG_USER:-artex}"
+PG_DB="${PG_DB:-artex}"
+PG_PORT="${PG_PORT:-5432}"
+PG_IMAGE="${PG_IMAGE:-postgres:16-alpine}"
+
+# ── 前置检查 ────────────────────────────────────────────────────────────
+[ -x ./artex ] || die "缺少可执行文件 ./artex（请先在本地交叉编译：./build.sh --target linux/amd64）"
+[ -x ./start.sh ] || die "缺少 ./start.sh（守护启动脚本，请一并上传）"
+command -v docker >/dev/null 2>&1 || die "未安装 docker"
+
+# ── PostgreSQL ──────────────────────────────────────────────────────────
+if [ -z "${PG_PASSWORD:-}" ]; then
+  if [ -f .pg-password ]; then
+    PG_PASSWORD="$(cat .pg-password)"
+  else
+    PG_PASSWORD="$(rand)"
+    ( umask 077; printf '%s' "$PG_PASSWORD" > .pg-password )
+    info "已生成数据库密码并保存到 .pg-password"
+  fi
+fi
+
+if docker ps -a --format '{{.Names}}' | grep -qx "$PG_CONTAINER"; then
+  info "PostgreSQL 容器 $PG_CONTAINER 已存在"
+  if ! docker ps --format '{{.Names}}' | grep -qx "$PG_CONTAINER"; then
+    info "启动容器 $PG_CONTAINER …"
+    docker start "$PG_CONTAINER" >/dev/null
+  fi
+else
+  info "创建 PostgreSQL 容器 $PG_CONTAINER …"
+  docker run -d --name "$PG_CONTAINER" \
+    -p "127.0.0.1:${PG_PORT}:5432" \
+    -e POSTGRES_USER="$PG_USER" \
+    -e POSTGRES_PASSWORD="$PG_PASSWORD" \
+    -e POSTGRES_DB="$PG_DB" \
+    -v "${PG_CONTAINER}-data:/var/lib/postgresql/data" \
+    --restart unless-stopped \
+    "$PG_IMAGE" >/dev/null
+fi
+ok "PostgreSQL 就绪：127.0.0.1:${PG_PORT}/${PG_DB}"
+
+# ── config.json ─────────────────────────────────────────────────────────
+if [ -f config.json ]; then
+  info "沿用已存在的 config.json（数据库连接以它为准）"
+else
+  if [ -d ./skills ]; then
+    cat > config.json <<JSON
+{
+  "database": {
+    "dsn": "postgres://${PG_USER}:${PG_PASSWORD}@127.0.0.1:${PG_PORT}/${PG_DB}?sslmode=disable"
+  },
+  "skill_dir": "$(pwd)/skills"
+}
+JSON
+  else
+    cat > config.json <<JSON
+{
+  "database": {
+    "dsn": "postgres://${PG_USER}:${PG_PASSWORD}@127.0.0.1:${PG_PORT}/${PG_DB}?sslmode=disable"
+  }
+}
+JSON
+  fi
+  chmod 600 config.json
+  ok "已生成 config.json"
+fi
+
+# ── 停掉旧进程 ──────────────────────────────────────────────────────────
+port="${ARTEX_ADDR##*:}"
+if command -v lsof >/dev/null 2>&1; then
+  for pid in $(lsof -t -iTCP:"$port" -sTCP:LISTEN 2>/dev/null || true); do
+    kill -TERM "$pid" 2>/dev/null || true
+  done
+  sleep 1
+fi
+
+# ── 后台启动（start.sh 负责崩溃重启与信号转发）──────────────────────────
+info "启动 ARTEX …"
+ARTEX_ACCESS_TOKEN="$ARTEX_ACCESS_TOKEN" nohup ./start.sh -addr "$ARTEX_ADDR" -proxy "$ARTEX_PROXY" > artex.log 2>&1 &
+
+# ── 就绪探测 ────────────────────────────────────────────────────────────
+ready=0
+if command -v curl >/dev/null 2>&1; then
+  for _ in $(seq 1 30); do
+    code="$(curl -s -o /dev/null -w '%{http_code}' --max-time 2 "http://127.0.0.1:${port}/api/health" || true)"
+    if [ "$code" != "000" ]; then ready=1; break; fi
+    sleep 1
+  done
+else
+  sleep 3
+  ready=1
+fi
+
+if [ "$ready" -eq 0 ]; then
+  warn "启动超时，请查看日志：$(pwd)/artex.log"
+  tail -n 20 artex.log 2>/dev/null || true
+  exit 1
+fi
+
+ok "ARTEX 已启动（后台，日志：$(pwd)/artex.log）"
+
+# ── 打印敲门地址 ────────────────────────────────────────────────────────
+if grep -q "敲门地址" artex.log 2>/dev/null; then
+  echo
+  grep "敲门地址" artex.log | tail -1
+  echo
+  info "把上面的 localhost 换成服务器 IP/域名，在浏览器打开即可"
+else
+  info "门卫未启用（ARTEX_ACCESS_TOKEN 为空），直接访问 http://服务器IP:${port}/"
+fi
+
+info "常用命令："
+echo "  查看日志   tail -f $(pwd)/artex.log"
+echo "  停止服务   pkill -f 'artex -addr'"
+echo "  重启服务   ./deploy-server.sh"
