@@ -24,6 +24,10 @@
 #   PG_IMAGE           （默认 postgres:16-alpine）
 set -euo pipefail
 cd "$(cd "$(dirname "$0")" && pwd)"
+# 被 `sh deploy-server.sh` 调用时自动切回 bash（脚本用到 pipefail 等 bash 特性）。
+if [ -z "${BASH_VERSION:-}" ]; then
+  exec bash "$0" "$@"
+fi
 
 info(){ printf '\033[36m[*]\033[0m %s\n' "$*"; }
 ok(){   printf '\033[32m[+]\033[0m %s\n' "$*"; }
@@ -41,8 +45,18 @@ PG_PORT="${PG_PORT:-5432}"
 PG_IMAGE="${PG_IMAGE:-postgres:16-alpine}"
 
 # ── 前置检查 ────────────────────────────────────────────────────────────
-[ -x ./artex ] || die "缺少可执行文件 ./artex（请先在本地交叉编译：./build.sh --target linux/amd64）"
-[ -x ./start.sh ] || die "缺少 ./start.sh（守护启动脚本，请一并上传）"
+[ -f ./artex ] || die "缺少 ./artex（请先在本地交叉编译：./build.sh --target linux/amd64 后上传）"
+chmod +x ./artex 2>/dev/null || true
+if command -v file >/dev/null 2>&1 && ! file -b ./artex | grep -qi "ELF"; then
+  die "./artex 不是 Linux 可执行文件（当前：$(file -b ./artex)）。请在本地用 ./build.sh --target linux/amd64 交叉编译后上传。"
+fi
+if [ -f ./start.sh ]; then
+  chmod +x ./start.sh 2>/dev/null || true
+  LAUNCHER="./start.sh"
+else
+  LAUNCHER="./artex"
+  warn "未找到 ./start.sh：直接后台运行 ./artex（无崩溃自动重启）"
+fi
 command -v docker >/dev/null 2>&1 || die "未安装 docker"
 
 # ── PostgreSQL ──────────────────────────────────────────────────────────
@@ -111,8 +125,8 @@ if command -v lsof >/dev/null 2>&1; then
 fi
 
 # ── 后台启动（start.sh 负责崩溃重启与信号转发）──────────────────────────
-info "启动 ARTEX …"
-ARTEX_ACCESS_TOKEN="$ARTEX_ACCESS_TOKEN" nohup ./start.sh -addr "$ARTEX_ADDR" -proxy "$ARTEX_PROXY" > artex.log 2>&1 &
+info "启动 ARTEX（$LAUNCHER）…"
+ARTEX_ACCESS_TOKEN="$ARTEX_ACCESS_TOKEN" nohup "$LAUNCHER" -addr "$ARTEX_ADDR" -proxy "$ARTEX_PROXY" > artex.log 2>&1 &
 
 # ── 就绪探测 ────────────────────────────────────────────────────────────
 ready=0
