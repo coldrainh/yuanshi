@@ -13,6 +13,7 @@ import (
 	"os/signal"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"syscall"
 	"time"
 
@@ -40,6 +41,23 @@ func printBanner(addr string) {
 	fmt.Println("  AI 自主渗透测试系统")
 	fmt.Printf("  版本 %s  ·  %s/%s  ·  %s  ·  监听 %s\n\n",
 		version, runtime.GOOS, runtime.GOARCH, runtime.Version(), addr)
+}
+
+// gateURL builds the one-click knock URL printed at startup, so the operator can
+// open the console in a browser that has not yet been granted the access cookie.
+// A bare port or the wildcard bind addresses are rewritten to localhost; an
+// explicit host/IP is kept as-is.
+func gateURL(addr, token string) string {
+	host := addr
+	switch {
+	case strings.HasPrefix(addr, ":"):
+		host = "localhost" + addr
+	case strings.HasPrefix(addr, "0.0.0.0:"):
+		host = "localhost" + addr[len("0.0.0.0"):]
+	case strings.HasPrefix(addr, "[::]:"):
+		host = "localhost" + addr[len("[::]"):]
+	}
+	return "http://" + host + "/?access_token=" + token
 }
 
 // main only maps run's result onto the process exit code. The exit code is part
@@ -127,10 +145,10 @@ func run() int {
 	if token := config.AccessToken(); token != "" {
 		if token == "auto" {
 			token = server.RandomAccessToken()
-			log.Printf("[config] 已自动生成防测绘访问令牌（每次启动随机）: %s", token)
 		}
 		srv.SetAccessToken(token)
-		log.Printf("[config] 已启用访问令牌门卫（防测绘）：请求需携带 access_token，否则返回无指纹 404")
+		log.Printf("[config] 已启用访问令牌门卫（防测绘）：未携带 access_token 的请求返回无指纹 404")
+		log.Printf("[config] 敲门地址: %s", gateURL(*addr, token))
 	}
 	httpSrv := &http.Server{
 		Addr:              *addr,
