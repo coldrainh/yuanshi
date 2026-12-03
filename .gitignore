@@ -47,6 +47,12 @@ Thumbs.db
 /artex.old
 /artex.failed
 /artex.upgrade.json
+# 手工备份的二进制（体积几十 MB，只在本机留档）
+/artex.bak*
+# 运行时日志
+/artex.log
+# 沙箱/CI 里把 GOCACHE 指到工作区时的构建缓存
+/.gocache/
 /server/webui/dist/
 /dist/
 

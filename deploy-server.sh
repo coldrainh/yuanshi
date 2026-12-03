@@ -63,6 +63,13 @@ else
   LAUNCHER="./artex"
   warn "未找到 ./start.sh：直接后台运行 ./artex（无崩溃自动重启）"
 fi
+# skills 不在二进制里：缺目录时技能页会空白，提前提醒而不是静默创建空目录。
+if [ -d ./skills ] && [ -n "$(ls -A ./skills 2>/dev/null)" ]; then
+  ok "skills：$(ls -1 ./skills | wc -l | tr -d ' ') 个（$(pwd)/skills）"
+else
+  warn "未发现 ./skills，技能页会是空的。本地执行：scp -r skills root@服务器:$(pwd)/ 后重跑本脚本"
+fi
+
 # 与 install.sh 一致：缺 docker 就自动装，而不是让用户手动折腾。
 ensure_docker(){
   if command -v docker >/dev/null 2>&1; then
