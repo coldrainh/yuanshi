@@ -9,12 +9,26 @@ Vendored packages (non-test source only):
   tests in scan_integration_test.go / scan_dom_integration_test.go).
 
 Excluded (functionality that overlaps with ARTEX's own capabilities):
-  passive (subdomain/archive asset collection), hosts, web (UI),
-  engine (top-level orchestration).
+  passive (subdomain/archive asset collection), hosts, web (UI).
 
-The top-level orchestration was reimplemented in scan.go (package rscan)
-to drop the passive asset-collection phase and expose a library-style
-Scan(ctx, Options) entry point instead of the rscan CLI.
+The top-level orchestration lives in scan.go / scan_orchestrate.go /
+scan_coverage.go (package rscan) instead of the rscan CLI, and mirrors
+upstream internal/engine step for step:
+
+  - streaming recon (crawler.OnPoints -> scanner.ScanReconStream), so
+    findings land while crawling instead of only at the end;
+  - per-finding OnFinding callback with a monotonically increasing seq;
+  - parallel DOM (scanner.StartDOMStream) with a target cap;
+  - param fuzzing, blind-planting, stored and multi-param stages in the
+    same order as upstream;
+  - coverage ledger (caps, budget exhaustion, query-probe off hosts) and
+    rate-limit accounting, so "0 findings" is never confused with "clean";
+  - session credential pre-check before the crawl starts.
+
+Only the passive asset-collection phase is dropped (it overlaps with
+ARTEX's own recon). Deviations from upstream, all of them additive:
+Sink.Log receives the same lines upstream sends to its Sink, and the
+engine reports a Result struct instead of writing files.
 
 Import paths were rewritten from github.com/r1s1226/rscan/internal/... to
 github.com/Autumn-27/artex/internal/rscan/.... No functional changes were
