@@ -14,14 +14,24 @@ func TestTaskMetricsMatchesListAggregate(t *testing.T) {
 	if err != nil {
 		t.Skipf("postgres unavailable (%v) - skipping", err)
 	}
-	defer d.Close()
+	// 必须用 t.Cleanup 关连接，不能 defer：defer 在本函数 return 时执行，而
+	// t.Cleanup 注册的清理回调在那之后才跑 —— 顺序反了，清理时连接已关闭，
+	// DeleteTask 会静默失败，在真实库里留下垃圾任务（曾因此残留 3 条
+	// metrics-consistency-* 任务）。t.Cleanup 是后进先出，先注册关连接，
+	// 再注册删任务，删任务就会先于关连接执行。
+	t.Cleanup(func() { _ = d.Close() })
 
 	stamp := time.Now().UnixNano()
 	task, err := d.CreateTask(fmt.Sprintf("metrics-consistency-%d", stamp), "goal", nil, 0, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { _ = d.DeleteTask(task.ID) })
+	// 删任务同样交给 t.Cleanup，并检查错误：静默失败正是上次残留的成因。
+	t.Cleanup(func() {
+		if err := d.DeleteTask(task.ID); err != nil {
+			t.Errorf("cleanup task %d: %v", task.ID, err)
+		}
+	})
 
 	// 造两条 result 活动：token 聚合只认 kind='result'。
 	store := d.Exploration(task.ExplorationID)
@@ -66,7 +76,7 @@ func TestTaskMetricsMissingTaskErrors(t *testing.T) {
 	if err != nil {
 		t.Skipf("postgres unavailable (%v) - skipping", err)
 	}
-	defer d.Close()
+	t.Cleanup(func() { _ = d.Close() })
 	if _, err := d.TaskMetrics("999999999"); err == nil {
 		t.Fatal("不存在的任务应返回错误，而不是零值")
 	}
