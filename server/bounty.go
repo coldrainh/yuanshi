@@ -16,6 +16,7 @@ import (
 
 	"github.com/Autumn-27/artex/bounty"
 	"github.com/Autumn-27/artex/db"
+	"github.com/jackc/pgx/v5/pgconn"
 )
 
 var bountyProviderNames = [...]string{"intigriti", "hackerone", "bugcrowd"}
@@ -40,6 +41,21 @@ func writeBountyError(w http.ResponseWriter, err error) {
 	default:
 		writeProductError(w, http.StatusInternalServerError, "bounty_storage", "The bounty data could not be saved or read.", nil)
 	}
+}
+
+func writeBountyCatalogReadError(w http.ResponseWriter, operation string, err error) {
+	if !errors.Is(err, sql.ErrNoRows) && !errors.Is(err, context.Canceled) {
+		// PostgreSQL error messages can contain query values and credentials.
+		state := "-"
+		var pgErr *pgconn.PgError
+		if errors.As(err, &pgErr) && pgErr != nil && len(pgErr.Code) == 5 && !strings.ContainsFunc(pgErr.Code, func(r rune) bool {
+			return !(r >= '0' && r <= '9' || r >= 'A' && r <= 'Z')
+		}) {
+			state = pgErr.Code
+		}
+		log.Printf("[bounty] catalog read failed operation=%s error_type=%T sqlstate=%s", operation, err, state)
+	}
+	writeBountyError(w, err)
 }
 
 func bountyProviderParam(w http.ResponseWriter, value string) bool {
@@ -82,7 +98,7 @@ func (s *Server) listBountyProviders(w http.ResponseWriter, r *http.Request) {
 	}
 	configured, err := pg.ListBountyProviders(r.Context())
 	if err != nil {
-		writeBountyError(w, err)
+		writeBountyCatalogReadError(w, "providers.list", err)
 		return
 	}
 	byName := make(map[string]db.BountyProvider, len(configured))
@@ -244,7 +260,7 @@ func (s *Server) listBountyPrograms(w http.ResponseWriter, r *http.Request) {
 	}
 	items, counts, err := pg.ListBountyPrograms(r.Context(), filters)
 	if err != nil {
-		writeBountyError(w, err)
+		writeBountyCatalogReadError(w, "programs.list", err)
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"programs": items, "counts": counts})
@@ -261,7 +277,7 @@ func (s *Server) getBountyProgram(w http.ResponseWriter, r *http.Request) {
 	}
 	detail, err := pg.BountyProgramDetail(r.Context(), id)
 	if err != nil {
-		writeBountyError(w, err)
+		writeBountyCatalogReadError(w, "programs.detail", err)
 		return
 	}
 	writeJSON(w, http.StatusOK, detail)
@@ -375,13 +391,15 @@ func buildBountyTaskRequest(detail db.BountyProgramDetail, o bountyTaskOverrides
 	}
 
 	return createTaskReq{
-		Name:           name,
-		Description:    desc,
-		Goal:           goal,
-		LLMProfileID:   o.LLMProfileID,
-		LLMProfileIDs:  o.LLMProfileIDs,
-		WorkerCount:    o.WorkerCount,
-		Remark:         truncateRunes(strings.Join(remarkParts, "\n\n"), 2000),
+		Name:          name,
+		Description:   desc,
+		Goal:          goal,
+		LLMProfileID:  o.LLMProfileID,
+		LLMProfileIDs: o.LLMProfileIDs,
+		WorkerCount:   o.WorkerCount,
+		// 备注截断预算必须扣除截断标记，否则截断后长度超过 normalizeRemark 的上限，
+		// 任务创建会被拒（见 server/mcp_server.go 的 remarkTruncateBudget 注释）。
+		Remark:         truncateRunes(strings.Join(remarkParts, "\n\n"), remarkTruncateBudget()),
 		InterceptRules: rules,
 	}
 }

@@ -60,6 +60,28 @@ export const bountyMessages = {
   "bounty.copied": ["规则已复制", "Policy copied"],
   "bounty.copyFailed": ["无法复制规则", "Could not copy the policy"],
   "bounty.openOriginal": ["打开平台项目页", "Open platform program page"],
+  "bounty.intigritiExclusions": ["排除范围与条款（Out of scope）", "Out of scope"],
+  "bounty.intigritiExcludedCount": [
+    "已同步资产清单列出 {{count}} 条明确排除的资产。",
+    "The synced asset list contains {{count}} explicitly excluded assets.",
+  ],
+  "bounty.intigritiExcludedCount_one": [
+    "已同步资产清单列出 {{count}} 条明确排除的资产。",
+    "The synced asset list contains {{count}} explicitly excluded asset.",
+  ],
+  "bounty.intigritiExcludedCount_other": [
+    "已同步资产清单列出 {{count}} 条明确排除的资产。",
+    "The synced asset list contains {{count}} explicitly excluded assets.",
+  ],
+  "bounty.intigritiNoExcludedAssets": [
+    "已同步资产清单未列出明确排除的资产。",
+    "The synced asset list contains no explicit exclusions.",
+  ],
+  "bounty.intigritiScopeNote": [
+    "测试或提交报告前，请在 Intigriti 项目原页核对完整的排除条款和严重程度评估。",
+    "Check the full Out of scope and Severity assessment sections on the Intigriti program page before testing or reporting.",
+  ],
+  "bounty.showExcludedAssets": ["查看排除资产", "View excluded assets"],
   "bounty.launchTask": ["发起渗透任务", "Launch penetration task"],
   "bounty.launchingTask": ["创建任务中…", "Creating task…"],
   "bounty.taskLaunched": ["渗透任务已创建", "Penetration task created"],
@@ -121,6 +143,7 @@ export const bountyMessages = {
   "bounty.field.last_synced_at": ["最近成功读取", "Last successful read"],
   "bounty.field.platform_updated_at": ["平台更新时间", "Platform updated"],
   "bounty.field.policy_text": ["规则原文", "Platform policy"],
+  "bounty.field.rules_of_engagement": ["测试约定", "Rules of engagement"],
   "bounty.field.scope": ["项目范围", "Program scope"],
   "bounty.field.asset_type": ["条目类型", "Entry type"],
   "bounty.field.submission_eligible": ["可提交报告", "Report eligible"],
@@ -190,6 +213,32 @@ export const bountyMessages = {
   "bounty.providerSaved": ["平台配置已保存", "Platform configuration saved"],
   "bounty.providerCleared": ["平台配置已清空", "Platform configuration cleared"],
   "bounty.error.bounty_storage": ["赏金数据暂时无法读取或保存。", "Could not read or save bounty data."],
+  "bounty.error.bounty_storage_http": [
+    "赏金数据暂时无法读取或保存（HTTP {{status}}）。",
+    "Could not read or save bounty data (HTTP {{status}}).",
+  ],
+  "bounty.error.session_required_http": [
+    "请重新登录 ARTEX（HTTP {{status}}）。",
+    "Sign in to ARTEX again (HTTP {{status}}).",
+  ],
+  "bounty.error.access_denied_http": [
+    "此操作的访问请求被拒绝（HTTP {{status}}）。",
+    "Access to this operation was denied (HTTP {{status}}).",
+  ],
+  "bounty.error.operation_unavailable_http": [
+    "无法访问此赏金操作（HTTP {{status}}）。",
+    "This bounty operation is unavailable (HTTP {{status}}).",
+  ],
+  "bounty.error.gateway_failed_http": [
+    "网关请求失败（HTTP {{status}}）。",
+    "Gateway request failed (HTTP {{status}}).",
+  ],
+  "bounty.error.service_unavailable_http": [
+    "ARTEX 服务暂时不可用（HTTP {{status}}）。",
+    "ARTEX is temporarily unavailable (HTTP {{status}}).",
+  ],
+  "bounty.error.request_failed": ["赏金请求失败。", "Bounty request failed."],
+  "bounty.error.request_failed_http": ["赏金请求失败（HTTP {{status}}）。", "Bounty request failed (HTTP {{status}})."],
   "bounty.error.bounty_not_found": ["找不到该记录。", "This record could not be found."],
   "bounty.error.bounty_not_configured": ["请先配置要同步的平台。", "Configure a platform first."],
   "bounty.error.bounty_token_required": ["请填写 API Token。", "Enter the API token."],

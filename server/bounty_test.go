@@ -1,13 +1,80 @@
 package server
 
 import (
+	"context"
+	"database/sql"
+	"database/sql/driver"
+	"io"
+	"log"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
 
 	"github.com/Autumn-27/artex/db"
+	"github.com/jackc/pgx/v5/pgconn"
 )
+
+type bountyCatalogFailureConnector struct {
+	err error
+}
+
+func (c bountyCatalogFailureConnector) Connect(context.Context) (driver.Conn, error) {
+	return nil, c.err
+}
+
+func (bountyCatalogFailureConnector) Driver() driver.Driver { return nil }
+
+func TestBountyCatalogStorageFailureLogsSafeDiagnostics(t *testing.T) {
+	const sensitive = "fixture-secret-in-database-error"
+	connection := sql.OpenDB(bountyCatalogFailureConnector{err: &pgconn.PgError{
+		Code: "42P01", Message: sensitive, Detail: sensitive,
+	}})
+	t.Cleanup(func() { _ = connection.Close() })
+	s := &Server{m: &Manager{pg: &db.DB{DB: connection}}}
+	logs := &logSinkT{cap: 20, out: io.Discard}
+	previousWriter := log.Writer()
+	log.SetOutput(logs)
+	t.Cleanup(func() { log.SetOutput(previousWriter) })
+
+	for _, tt := range []struct {
+		operation string
+		handler   http.HandlerFunc
+	}{
+		{"providers.list", s.listBountyProviders},
+		{"programs.list", s.listBountyPrograms},
+		{"programs.detail", s.getBountyProgram},
+	} {
+		t.Run(tt.operation, func(t *testing.T) {
+			_, cursor := logs.recent(0, 0)
+			r := httptest.NewRequest(http.MethodGet, "/api/bounty/?q="+sensitive, nil)
+			r.SetPathValue("id", "1")
+			w := httptest.NewRecorder()
+			tt.handler(w, r)
+			if w.Code != http.StatusInternalServerError || w.Header().Get("Cache-Control") != "no-store" ||
+				!strings.Contains(w.Body.String(), `"code":"bounty_storage"`) {
+				t.Fatalf("storage response: %d %s", w.Code, w.Body.String())
+			}
+			if strings.Contains(w.Body.String(), sensitive) {
+				t.Fatal("storage response exposed the raw database error")
+			}
+			lines, _ := logs.recent(cursor, 0)
+			found := false
+			for _, line := range lines {
+				if strings.Contains(line.Text, sensitive) {
+					t.Fatal("log exposed database or request details")
+				}
+				if line.Tag == "bounty" && strings.Contains(line.Text, "operation="+tt.operation) &&
+					strings.Contains(line.Text, "sqlstate=42P01") {
+					found = true
+				}
+			}
+			if !found {
+				t.Fatal("missing catalog operation and SQLSTATE in the diagnostic log")
+			}
+		})
+	}
+}
 
 func TestBountyRoutesRequireAuthentication(t *testing.T) {
 	s := &Server{jwtKey: []byte("bounty-http-test-signing-key")}
@@ -23,6 +90,9 @@ func TestBountyRoutesRequireAuthentication(t *testing.T) {
 		{http.MethodPost, "/api/bounty/providers/intigriti/test"},
 		{http.MethodGet, "/api/bounty/programs"},
 		{http.MethodGet, "/api/bounty/programs/1"},
+		{http.MethodGet, "/api/bounty/programs/1/out-of-scope"},
+		{http.MethodPost, "/api/bounty/programs/1/out-of-scope"},
+		{http.MethodPut, "/api/bounty/programs/1/out-of-scope"},
 		{http.MethodPost, "/api/bounty/programs/1/launch-task"},
 		{http.MethodGet, "/api/bounty/auto-task"},
 		{http.MethodPut, "/api/bounty/auto-task"},

@@ -5,7 +5,7 @@ import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 
-import { AlertTriangleIcon, CopyIcon, ExternalLinkIcon, PlayIcon } from "lucide-react";
+import { AlertTriangleIcon, CopyIcon, ExternalLinkIcon, InfoIcon, PlayIcon } from "lucide-react";
 import { toast } from "sonner";
 
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -35,6 +35,9 @@ import {
 const tabs = ["overview", "scope"] as const;
 const stances = ["in", "out", "unknown"] as const;
 
+type ScopeFilter = { stance: BountyStance | ""; query: string };
+const emptyScopeFilter: ScopeFilter = { stance: "", query: "" };
+
 export function ProgramDetail({
   id,
   revision,
@@ -51,6 +54,13 @@ export function ProgramDetail({
   const [detail, setDetail] = React.useState<BountyProgramDetail | null>(null);
   const [error, setError] = React.useState<unknown>(null);
   const [launching, setLaunching] = React.useState(false);
+  const [tab, setTab] = React.useState("overview");
+  const [scopeFilter, setScopeFilter] = React.useState(emptyScopeFilter);
+
+  function showExcludedAssets() {
+    setScopeFilter({ stance: "out", query: "" });
+    setTab("scope");
+  }
 
   async function launchTask() {
     if (!detail || launching) return;
@@ -125,7 +135,14 @@ export function ProgramDetail({
                   </AlertDescription>
                 </Alert>
               )}
-              <Tabs defaultValue="overview">
+              <ProgramExclusions program={detail} onShowExcluded={showExcludedAssets} />
+              <Tabs
+                value={tab}
+                onValueChange={(value) => {
+                  setTab(value);
+                  setScopeFilter(emptyScopeFilter);
+                }}
+              >
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <TabsList>
                     {tabs.map((entry) => (
@@ -152,7 +169,7 @@ export function ProgramDetail({
                   <ProgramOverview program={detail} />
                 </TabsContent>
                 <TabsContent value="scope">
-                  <ProgramScopes scopes={detail.scopes} />
+                  <ProgramScopes scopes={detail.scopes} filter={scopeFilter} onFilterChange={setScopeFilter} />
                 </TabsContent>
               </Tabs>
             </>
@@ -160,6 +177,48 @@ export function ProgramDetail({
         </div>
       </SheetContent>
     </Sheet>
+  );
+}
+
+export function ProgramExclusions({
+  program,
+  onShowExcluded,
+}: {
+  program: Pick<BountyProgramDetail, "provider" | "scopes" | "url">;
+  onShowExcluded: () => void;
+}) {
+  const { ui } = useUITranslation();
+  if (program.provider !== "intigriti") return null;
+
+  const excluded = program.scopes.filter((scope) => scope.stance === "out").length;
+  const sourceURL = externalBountyLink(program.url);
+  return (
+    <Alert role="note">
+      <InfoIcon aria-hidden="true" />
+      <AlertTitle>{ui("bounty.intigritiExclusions")}</AlertTitle>
+      <AlertDescription className="space-y-2">
+        <div className="font-medium text-foreground">
+          {excluded ? ui("bounty.intigritiExcludedCount", { count: excluded }) : ui("bounty.intigritiNoExcludedAssets")}
+        </div>
+        <div>{ui("bounty.intigritiScopeNote")}</div>
+        {(excluded > 0 || sourceURL) && (
+          <div className="flex flex-wrap gap-2">
+            {excluded > 0 && (
+              <Button size="sm" variant="secondary" onClick={onShowExcluded}>
+                {ui("bounty.showExcludedAssets")}
+              </Button>
+            )}
+            {sourceURL && (
+              <Button size="sm" variant="outline" asChild>
+                <a href={sourceURL} target="_blank" rel="noreferrer">
+                  {ui("bounty.openOriginal")} <ExternalLinkIcon aria-hidden="true" />
+                </a>
+              </Button>
+            )}
+          </div>
+        )}
+      </AlertDescription>
+    </Alert>
   );
 }
 
@@ -259,7 +318,9 @@ function ProgramOverview({ program }: { program: BountyProgramDetail }) {
       </Card>
       <Card size="sm">
         <CardHeader className="flex flex-row items-center justify-between gap-2">
-          <CardTitle>{ui("bounty.field.policy_text")}</CardTitle>
+          <CardTitle>
+            {ui(program.provider === "intigriti" ? "bounty.field.rules_of_engagement" : "bounty.field.policy_text")}
+          </CardTitle>
           <Button onClick={() => void copyPolicy()} disabled={!policy} variant="outline" size="sm">
             <CopyIcon />
             {ui("bounty.copyPolicy")}
@@ -304,27 +365,37 @@ function ScopeInfo({ scope }: { scope: BountyScope }) {
   );
 }
 
-function ProgramScopes({ scopes }: { scopes: BountyScope[] }) {
+export function ProgramScopes({
+  scopes,
+  filter,
+  onFilterChange,
+}: {
+  scopes: BountyScope[];
+  filter: ScopeFilter;
+  onFilterChange: (filter: ScopeFilter) => void;
+}) {
   const { ui } = useUITranslation();
-  const [stance, setStance] = React.useState<BountyStance | "">("");
-  const [q, setQ] = React.useState("");
-  const search = q.trim().toLowerCase();
+  const search = filter.query.trim().toLowerCase();
   const filtered = scopes.filter(
     (scope) =>
-      (!stance || scope.stance === stance) &&
+      (!filter.stance || scope.stance === filter.stance) &&
       `${scope.item} ${scope.asset_type} ${scope.note}`.toLowerCase().includes(search),
   );
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap gap-2">
-        <BountySearch label={ui("bounty.searchScopes")} value={q} onChange={setQ} />
+        <BountySearch
+          label={ui("bounty.searchScopes")}
+          value={filter.query}
+          onChange={(query) => onFilterChange({ ...filter, query })}
+        />
         <BountySelect
           label={ui("bounty.field.scope")}
           all={ui("common.all")}
           values={stances}
-          value={stance}
+          value={filter.stance}
           toLabel={(v) => bountyLabel(ui, "scope", v)}
-          onChange={setStance}
+          onChange={(stance) => onFilterChange({ ...filter, stance })}
         />
       </div>
       {filtered.length ? (

@@ -125,6 +125,109 @@ test("bounty catalog and settings have bilingual labels", async () => {
   }
 });
 
+test("Intigriti exclusions show the scope status and retain the original policy link", async () => {
+  const { ProgramExclusions } = load(`${base}/src/app/(main)/function/bounty/_components/program-detail.tsx`);
+  const url = "https://www.intigriti.com/programs/example/demo/detail";
+  for (const [locale, emptyText, countText, notice, action] of [
+    [
+      "en",
+      "The synced asset list contains no explicit exclusions.",
+      "The synced asset list contains 2 explicitly excluded assets.",
+      "Check the full Out of scope and Severity assessment sections on the Intigriti program page",
+      "View excluded assets",
+    ],
+    [
+      "zh-CN",
+      "已同步资产清单未列出明确排除的资产。",
+      "已同步资产清单列出 2 条明确排除的资产。",
+      "请在 Intigriti 项目原页核对完整的排除条款和严重程度评估。",
+      "查看排除资产",
+    ],
+  ]) {
+    await i18n.changeLanguage(locale);
+    const program = { provider: "intigriti", scopes: [{ stance: "in" }], url };
+    const empty = render(ProgramExclusions, { program, onShowExcluded: noop });
+    assert.ok(visible(empty).includes(emptyText));
+    assert.ok(visible(empty).includes(notice));
+    assert.ok(empty.includes(`href="${url}"`));
+    assert.ok(!visible(empty).includes(action));
+
+    const scopes = [...program.scopes, { stance: "out" }, { stance: "out" }];
+    const populated = visible(render(ProgramExclusions, { program: { ...program, scopes }, onShowExcluded: noop }));
+    assert.ok(populated.includes(countText));
+    assert.ok(populated.includes(action));
+
+    assert.equal(
+      render(ProgramExclusions, { program: { ...program, provider: "hackerone" }, onShowExcluded: noop }),
+      "",
+    );
+  }
+});
+
+test("opening the exclusion filter shows only the excluded assets and their notes", async () => {
+  const { ProgramScopes } = load(`${base}/src/app/(main)/function/bounty/_components/program-detail.tsx`);
+  await i18n.changeLanguage("en");
+  const scope = { asset_type: "Domain", submission_eligible: null, bounty_eligible: null, note: "" };
+  const html = visible(
+    render(ProgramScopes, {
+      scopes: [
+        { ...scope, item: "included.example", stance: "in" },
+        { ...scope, item: "excluded.example", stance: "out", note: "Excluded asset note" },
+      ],
+      filter: { stance: "out", query: "" },
+      onFilterChange: noop,
+    }),
+  );
+  assert.match(html, /excluded\.example/);
+  assert.match(html, /Excluded asset note/);
+  assert.doesNotMatch(html, /included\.example/);
+});
+
+test("bounty errors explain storage, authentication, and HTTP failures", async () => {
+  const { bountyError } = load(`${base}/src/app/(main)/function/bounty/_components/bounty-ui.tsx`);
+  const { ApiError } = load(`${base}/src/lib/api.ts`);
+  const errors = [
+    new ApiError("Database unavailable", "bounty_storage", undefined, 503),
+    new ApiError("Expired ARTEX session", "token_expired", undefined, 401),
+    new ApiError("Not found", undefined, undefined, 404),
+    new ApiError("Program not found", "bounty_not_found", undefined, 404),
+    new ApiError("Gateway timeout", undefined, undefined, 504),
+    new ApiError("Service unavailable", undefined, undefined, 503),
+    Object.assign(new Error("Provider token"), { code: "token_expired" }),
+    new TypeError("Failed to fetch"),
+  ];
+  const messages = {
+    en: [
+      "Could not read or save bounty data (HTTP 503).",
+      "Sign in to ARTEX again (HTTP 401).",
+      "This bounty operation is unavailable (HTTP 404).",
+      "This record could not be found.",
+      "Gateway request failed (HTTP 504).",
+      "ARTEX is temporarily unavailable (HTTP 503).",
+      "The token expired. Generate and save a replacement.",
+      "Bounty request failed.",
+    ],
+    "zh-CN": [
+      "赏金数据暂时无法读取或保存（HTTP 503）。",
+      "请重新登录 ARTEX（HTTP 401）。",
+      "无法访问此赏金操作（HTTP 404）。",
+      "找不到该记录。",
+      "网关请求失败（HTTP 504）。",
+      "ARTEX 服务暂时不可用（HTTP 503）。",
+      "Token 已过期，请生成并保存新 Token。",
+      "赏金请求失败。",
+    ],
+  };
+  for (const [locale, expected] of Object.entries(messages)) {
+    await i18n.changeLanguage(locale);
+    const ui = (key, values) => i18n.t(key, values);
+    assert.deepEqual(
+      errors.map((error) => bountyError(ui, error)),
+      expected,
+    );
+  }
+});
+
 test("bounty demo recovers a permission issue and updates the catalog directly", () => {
   const seed = load(base + "/src/lib/mock/data.ts");
   const { createMockBounty } = load(base + "/src/lib/mock/bounty.ts");

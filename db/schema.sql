@@ -1757,6 +1757,15 @@ DROP TRIGGER IF EXISTS trg_bounty_programs_upd ON bounty_programs;
 CREATE TRIGGER trg_bounty_programs_upd BEFORE UPDATE ON bounty_programs
     FOR EACH ROW EXECUTE FUNCTION set_updated_at();
 
+CREATE TABLE IF NOT EXISTS bounty_exclusion_policies (
+    program_id BIGINT PRIMARY KEY REFERENCES bounty_programs(id) ON DELETE CASCADE,
+    body       TEXT NOT NULL CHECK (btrim(body) <> ''),
+    source     TEXT NOT NULL CHECK (source IN ('website','manual')),
+    source_url TEXT NOT NULL DEFAULT '',
+    revision   BIGINT NOT NULL DEFAULT 1,
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
 CREATE TABLE IF NOT EXISTS bounty_scopes (
     id                  BIGSERIAL PRIMARY KEY,
     program_id          BIGINT NOT NULL REFERENCES bounty_programs(id) ON DELETE CASCADE,

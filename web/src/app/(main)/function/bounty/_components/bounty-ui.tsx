@@ -10,22 +10,45 @@ import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useDateLocale } from "@/i18n/use-date-locale";
 import { type UITranslate, useUITranslation } from "@/i18n/use-ui-translation";
+import { ApiError } from "@/lib/api";
 import type { BountyProgram, BountySyncSummary } from "@/lib/types";
 
 const allValue = "__all";
+
+const requestFailureByStatus: Partial<Record<number, string>> = {
+  403: "access_denied_http",
+  404: "operation_unavailable_http",
+  405: "operation_unavailable_http",
+  502: "gateway_failed_http",
+  503: "service_unavailable_http",
+  504: "gateway_failed_http",
+};
 
 export function bountyLabel(ui: UITranslate, group: string, value: string) {
   return ui(value === "unknown" && group !== "scope" ? "bounty.unknown" : `bounty.${group}.${value}`);
 }
 
-export function bountyMessage(ui: UITranslate, code: string, fallback = "bounty_storage") {
+export function bountyMessage(
+  ui: UITranslate,
+  code: string,
+  fallback = "request_failed",
+  values?: Record<string, unknown>,
+) {
   const key = `bounty.error.${code}`;
   const message = ui(key);
-  return message === key ? ui(`bounty.error.${fallback}`) : message;
+  return message === key ? ui(`bounty.error.${fallback}`, values) : message;
 }
 
 export function bountyError(ui: UITranslate, error: unknown) {
-  return bountyMessage(ui, typeof error === "object" && error && "code" in error ? String(error.code) : "");
+  const code =
+    typeof error === "object" && error && "code" in error && typeof error.code === "string" ? error.code : "";
+  const status = error instanceof ApiError ? error.status : undefined;
+  if (status === undefined) return bountyMessage(ui, code);
+  if (status === 401 && (!code || code === "unauthorized" || code === "token_expired")) {
+    return ui("bounty.error.session_required_http", { status });
+  }
+  if (code === "bounty_storage") return ui("bounty.error.bounty_storage_http", { status });
+  return bountyMessage(ui, code, requestFailureByStatus[status] ?? "request_failed_http", { status });
 }
 
 export function useBountyFormats() {

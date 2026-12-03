@@ -240,6 +240,7 @@ export class ApiError extends Error {
     message: string,
     public readonly code?: string,
     public readonly params?: Record<string, unknown>,
+    public readonly status?: number,
   ) {
     super(message);
     this.name = "ApiError";
@@ -279,7 +280,7 @@ export async function http<T>(path: string, init?: RequestInit): Promise<T> {
       document.cookie = "artex_token=; path=/; max-age=0";
       window.location.href = "/login";
     }
-    throw new ApiError(message, code, params);
+    throw new ApiError(message, code, params, r.status);
   }
   if (r.status === 204) return undefined as T;
   return r.json();

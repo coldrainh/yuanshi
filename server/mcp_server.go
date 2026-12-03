@@ -347,6 +347,20 @@ func truncateRunes(s string, max int) string {
 	return string(r[:max]) + "…"
 }
 
+// truncateSuffixRunes 是 truncateRunes 截断时追加的标记 "…" 的字符数。标记本身也占字符，
+// 因此任何"结果不得超过 N 字符"的截断，预算都要先扣掉它。
+const truncateSuffixRunes = len("…")
+
+// remarkTruncateBudget 是赏金任务备注的截断预算（扣除截断标记）。
+//
+// 备注最终要过 normalizeRemark，其上限是 db.MaxTaskRemarkRunes（2000）。若直接用
+// truncateRunes(..., db.MaxTaskRemarkRunes)，截断后结果为 2000+标记长度，仍超过上限，
+// 校验被拒、任务创建失败。大厂赏金项目（out-of-scope 条目多、项目规则长）备注极易超
+// 2000 被截断，所以必定触发；小项目备注短、不截断，则不会失败。
+func remarkTruncateBudget() int {
+	return db.MaxTaskRemarkRunes - truncateSuffixRunes
+}
+
 // --- admin API (JWT + optional Basic Auth, like every other /api route) ---
 
 func (s *Server) getMCPServerSettings(w http.ResponseWriter, r *http.Request) {

@@ -68,9 +68,15 @@ func preview(s string, n int) string {
 // 收场的 work 不是「试过没做完」也不是真失败，而是外部抖动。默认把它当永久
 // blocked 会白丢一条意图，所以这里对该终态额外重跑几次，每次之间退避一下，给
 // provider 恢复的时间；重试期间若被暂停/终止/取消则立即让位给对应分支处理。
+//
+// 退避从 3s 改到 30s、次数从 2 改到 4：实测 429/上游准入拒绝（如 cache_only_cold）
+// 的恢复窗口以十秒计，3 秒一次的重跑只会把同一条意图在一个限流窗口里连打十余次
+// （SDK 3 次 × 链上 4 个 profile × 意图 2 次），每个请求还都得重新付一遍全文 prefill。
+// 间隔放宽后同样的失败只需要 4 次尝试，且更可能跨过限流窗口。仍可由 LLM 重试策略
+// （settings 的 intent 规则）按部署覆盖。
 const (
-	modelErrorRetries      = 2               // model_error 收场后额外重试的次数
-	modelErrorRetryBackoff = 3 * time.Second // 每次重试前的退避
+	modelErrorRetries      = 4                // model_error 收场后额外重试的次数
+	modelErrorRetryBackoff = 30 * time.Second // 每次重试前的退避
 	workControlWaitTimeout = 30 * time.Second
 )
 

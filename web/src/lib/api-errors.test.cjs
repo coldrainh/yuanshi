@@ -44,6 +44,7 @@ test("API errors retain original text, stable codes and interpolation values", a
     assert.equal(error.message, "密码长度至少 8 位");
     assert.equal(error.code, "password_too_short");
     assert.equal(error.params.min, 8);
+    assert.equal(error.status, 400);
     return true;
   });
 });
@@ -59,6 +60,7 @@ test("legacy, invalid and non-JSON failures preserve useful fallback messages", 
       assert.equal(error.message, message);
       assert.equal(error.code, undefined);
       assert.equal(error.params, undefined);
+      assert.equal(error.status, 503);
       return true;
     });
   }
