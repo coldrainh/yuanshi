@@ -94,7 +94,7 @@ export interface TaskTemplate {
   updated_at: string;
 }
 
-export const BOUNTY_PROVIDERS = ["intigriti", "hackerone", "bugcrowd"] as const;
+export const BOUNTY_PROVIDERS = ["intigriti", "hackerone", "bugcrowd", "chaos"] as const;
 export type BountyProviderName = (typeof BOUNTY_PROVIDERS)[number];
 export type BountyConnectionState = "unchecked" | "connected" | "permission" | "error";
 export type BountyProgramStatus =

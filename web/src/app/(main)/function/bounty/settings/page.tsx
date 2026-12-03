@@ -58,6 +58,7 @@ const providerHelp = {
   intigriti: "bounty.intigritiHelp",
   hackerone: "bounty.hackeroneHelp",
   bugcrowd: "bounty.bugcrowdHelp",
+  chaos: "bounty.chaosHelp",
 } as const;
 const dotColors = {
   connected: "bg-primary",
@@ -352,7 +353,8 @@ function ProviderForm({
   const [results, setResults] = React.useState<BountySyncSummary[]>([]);
   const formID = React.useId();
   const name = bountyLabel(ui, "provider", config.provider);
-  const hasTokenID = config.provider !== "intigriti";
+  const isChaos = config.provider === "chaos";
+  const hasTokenID = config.provider === "hackerone" || config.provider === "bugcrowd";
   const readyToSave = (!hasTokenID || tokenID.trim()) && (config.configured || secret.trim());
   const stateKey = {
     unchecked: "outline",
@@ -429,6 +431,13 @@ function ProviderForm({
     }
   }
 
+  const testButton = (
+    <Button type="button" variant="outline" disabled={busy || !config.configured} onClick={() => void testConnection()}>
+      <PlugIcon />
+      {ui("bounty.testConnection")}
+    </Button>
+  );
+
   return (
     <div className="max-w-3xl space-y-3 pt-2">
       {config.error_code && (
@@ -458,107 +467,109 @@ function ProviderForm({
           />
         </CardContent>
       </Card>
-      <Card>
-        <CardHeader>
-          <CardTitle>{ui("bounty.credentials")}</CardTitle>
-        </CardHeader>
-        <CardContent>
-          {MOCK && config.provider === "bugcrowd" && (
-            <p className="mb-4 text-muted-foreground text-sm">{ui("bounty.mockTokenHelp")}</p>
-          )}
-          <form
-            className="space-y-4"
-            onSubmit={(e) => {
-              e.preventDefault();
-              if (readyToSave && !busy) void save();
-            }}
-          >
-            {hasTokenID && (
-              <div className="space-y-2">
-                <Label htmlFor={`${formID}-id`}>
-                  {ui(config.provider === "hackerone" ? "bounty.hackeroneTokenID" : "bounty.tokenID")}
-                </Label>
-                <Input
-                  id={`${formID}-id`}
-                  autoComplete="off"
-                  maxLength={512}
-                  value={tokenID}
-                  onChange={(e) => setTokenID(e.target.value)}
-                  disabled={busy}
-                />
-              </div>
+      {!isChaos && (
+        <Card>
+          <CardHeader>
+            <CardTitle>{ui("bounty.credentials")}</CardTitle>
+          </CardHeader>
+          <CardContent>
+            {MOCK && config.provider === "bugcrowd" && (
+              <p className="mb-4 text-muted-foreground text-sm">{ui("bounty.mockTokenHelp")}</p>
             )}
-            <div className="space-y-2">
-              <Label htmlFor={`${formID}-token`}>
-                {ui(hasTokenID ? "bounty.tokenSecret" : "bounty.intigritiToken")}
-              </Label>
-              <div className="flex items-center gap-2">
-                <Input
-                  id={`${formID}-token`}
-                  type={showSecret ? "text" : "password"}
-                  autoComplete="new-password"
-                  spellCheck={false}
-                  maxLength={16384}
-                  value={secret}
-                  onChange={(e) => setSecret(e.target.value)}
-                  disabled={busy}
-                  placeholder={
-                    config.token_hint ? ui("bounty.savedToken", { hint: config.token_hint }) : ui("bounty.enterToken")
-                  }
-                />
-                <Button
-                  type="button"
-                  size="icon"
-                  variant="outline"
-                  aria-pressed={showSecret}
-                  aria-label={ui(showSecret ? "bounty.hideToken" : "bounty.showToken")}
-                  onClick={() => setShowSecret((value) => !value)}
-                >
-                  {showSecret ? <EyeOffIcon /> : <EyeIcon />}
-                </Button>
-              </div>
-            </div>
-            <div className="flex flex-wrap items-center gap-2">
-              <Button type="submit" disabled={busy || !readyToSave}>
-                {ui("bounty.saveConfiguration")}
-              </Button>
-              <Button
-                type="button"
-                variant="outline"
-                disabled={busy || !config.configured}
-                onClick={() => void testConnection()}
-              >
-                <PlugIcon />
-                {ui("bounty.testConnection")}
-              </Button>
-              <AlertDialog>
-                <AlertDialogTrigger asChild>
-                  <Button type="button" variant="ghost" disabled={busy || !config.configured}>
-                    {ui("bounty.clearConfiguration")}
+            <form
+              className="space-y-4"
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (readyToSave && !busy) void save();
+              }}
+            >
+              {hasTokenID && (
+                <div className="space-y-2">
+                  <Label htmlFor={`${formID}-id`}>
+                    {ui(config.provider === "hackerone" ? "bounty.hackeroneTokenID" : "bounty.tokenID")}
+                  </Label>
+                  <Input
+                    id={`${formID}-id`}
+                    autoComplete="off"
+                    maxLength={512}
+                    value={tokenID}
+                    onChange={(e) => setTokenID(e.target.value)}
+                    disabled={busy}
+                  />
+                </div>
+              )}
+              <div className="space-y-2">
+                <Label htmlFor={`${formID}-token`}>
+                  {ui(hasTokenID ? "bounty.tokenSecret" : "bounty.intigritiToken")}
+                </Label>
+                <div className="flex items-center gap-2">
+                  <Input
+                    id={`${formID}-token`}
+                    type={showSecret ? "text" : "password"}
+                    autoComplete="new-password"
+                    spellCheck={false}
+                    maxLength={16384}
+                    value={secret}
+                    onChange={(e) => setSecret(e.target.value)}
+                    disabled={busy}
+                    placeholder={
+                      config.token_hint ? ui("bounty.savedToken", { hint: config.token_hint }) : ui("bounty.enterToken")
+                    }
+                  />
+                  <Button
+                    type="button"
+                    size="icon"
+                    variant="outline"
+                    aria-pressed={showSecret}
+                    aria-label={ui(showSecret ? "bounty.hideToken" : "bounty.showToken")}
+                    onClick={() => setShowSecret((value) => !value)}
+                  >
+                    {showSecret ? <EyeOffIcon /> : <EyeIcon />}
                   </Button>
-                </AlertDialogTrigger>
-                <AlertDialogContent>
-                  <AlertDialogHeader>
-                    <AlertDialogTitle>{ui("bounty.clearPrompt", { provider: name })}</AlertDialogTitle>
-                    <AlertDialogDescription>{ui("bounty.clearDescription")}</AlertDialogDescription>
-                  </AlertDialogHeader>
-                  <AlertDialogFooter>
-                    <AlertDialogCancel>{ui("common.cancel")}</AlertDialogCancel>
-                    <AlertDialogAction onClick={() => void clear()}>
+                </div>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <Button type="submit" disabled={busy || !readyToSave}>
+                  {ui("bounty.saveConfiguration")}
+                </Button>
+                {testButton}
+                <AlertDialog>
+                  <AlertDialogTrigger asChild>
+                    <Button type="button" variant="ghost" disabled={busy || !config.configured}>
                       {ui("bounty.clearConfiguration")}
-                    </AlertDialogAction>
-                  </AlertDialogFooter>
-                </AlertDialogContent>
-              </AlertDialog>
-            </div>
-            {config.configured && <p className="text-muted-foreground text-xs">{ui("bounty.testSaved")}</p>}
-          </form>
-        </CardContent>
-      </Card>
-      <Button type="button" variant="outline" disabled={busy || !config.configured} onClick={() => void syncProvider()}>
-        <RefreshCwIcon />
-        {ui("bounty.syncProvider")}
-      </Button>
+                    </Button>
+                  </AlertDialogTrigger>
+                  <AlertDialogContent>
+                    <AlertDialogHeader>
+                      <AlertDialogTitle>{ui("bounty.clearPrompt", { provider: name })}</AlertDialogTitle>
+                      <AlertDialogDescription>{ui("bounty.clearDescription")}</AlertDialogDescription>
+                    </AlertDialogHeader>
+                    <AlertDialogFooter>
+                      <AlertDialogCancel>{ui("common.cancel")}</AlertDialogCancel>
+                      <AlertDialogAction onClick={() => void clear()}>
+                        {ui("bounty.clearConfiguration")}
+                      </AlertDialogAction>
+                    </AlertDialogFooter>
+                  </AlertDialogContent>
+                </AlertDialog>
+              </div>
+              {config.configured && <p className="text-muted-foreground text-xs">{ui("bounty.testSaved")}</p>}
+            </form>
+          </CardContent>
+        </Card>
+      )}
+      <div className="flex flex-wrap gap-2">
+        {isChaos && testButton}
+        <Button
+          type="button"
+          variant="outline"
+          disabled={busy || !config.configured}
+          onClick={() => void syncProvider()}
+        >
+          <RefreshCwIcon />
+          {ui("bounty.syncProvider")}
+        </Button>
+      </div>
       <SyncResults results={results} />
     </div>
   );

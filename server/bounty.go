@@ -19,7 +19,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 )
 
-var bountyProviderNames = [...]string{"intigriti", "hackerone", "bugcrowd"}
+var bountyProviderNames = [...]string{"intigriti", "hackerone", "bugcrowd", db.BountyProviderChaos}
 
 func (s *Server) bountyDB(w http.ResponseWriter) *db.DB {
 	w.Header().Set("Cache-Control", "no-store")
@@ -64,6 +64,14 @@ func bountyProviderParam(w http.ResponseWriter, value string) bool {
 		return false
 	}
 	return true
+}
+
+func bountyCredentialProviderParam(w http.ResponseWriter, value string) bool {
+	if value == db.BountyProviderChaos {
+		writeProductError(w, http.StatusBadRequest, "bounty_public_source", "This public catalog is available without API credentials.", nil)
+		return false
+	}
+	return bountyProviderParam(w, value)
 }
 
 func bountyIDParam(w http.ResponseWriter, r *http.Request) (int64, bool) {
@@ -118,7 +126,7 @@ func (s *Server) listBountyProviders(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) putBountyProvider(w http.ResponseWriter, r *http.Request) {
 	pg, name := s.bountyDB(w), r.PathValue("provider")
-	if pg == nil || !bountyProviderParam(w, name) {
+	if pg == nil || !bountyCredentialProviderParam(w, name) {
 		return
 	}
 	var body struct {
@@ -150,7 +158,7 @@ func (s *Server) putBountyProvider(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) deleteBountyProvider(w http.ResponseWriter, r *http.Request) {
 	pg, name := s.bountyDB(w), r.PathValue("provider")
-	if pg == nil || !bountyProviderParam(w, name) {
+	if pg == nil || !bountyCredentialProviderParam(w, name) {
 		return
 	}
 	if err := pg.DeleteBountyProvider(r.Context(), name); err != nil {
@@ -202,6 +210,7 @@ func (s *Server) syncBounty(w http.ResponseWriter, r *http.Request) {
 	defer s.bountySyncMu.Unlock()
 
 	summaries := []db.BountySyncSummary{}
+	includeAutoTask := false
 	for _, name := range bountyProviderNames {
 		if body.Provider != "" && body.Provider != name {
 			continue
@@ -224,12 +233,17 @@ func (s *Server) syncBounty(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		summaries = append(summaries, summary)
+		includeAutoTask = includeAutoTask || name != db.BountyProviderChaos
 	}
 	if len(summaries) == 0 {
 		writeProductError(w, http.StatusBadRequest, "bounty_not_configured", "Configure a bounty platform first.", nil)
 		return
 	}
 	response := map[string]any{"providers": summaries}
+	if !includeAutoTask {
+		writeJSON(w, http.StatusOK, response)
+		return
+	}
 	if cfg, err := pg.BountyAutoTaskConfig(r.Context()); err != nil {
 		log.Printf("[bounty] auto task config unavailable after sync: %v", err)
 	} else if cfg.Enabled {
@@ -457,6 +471,10 @@ func (s *Server) launchBountyTask(w http.ResponseWriter, r *http.Request) {
 	detail, err := pg.BountyProgramDetail(r.Context(), id)
 	if err != nil {
 		writeBountyError(w, err)
+		return
+	}
+	if detail.Provider == db.BountyProviderChaos {
+		writeProductError(w, http.StatusBadRequest, "bounty_catalog_only", "This program is available as a read-only catalog entry.", nil)
 		return
 	}
 	task, taskErr := s.createTaskFromRequest(buildBountyTaskRequest(detail, bountyTaskOverrides{

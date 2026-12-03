@@ -1,4 +1,4 @@
-// Package bounty reads catalog metadata from official researcher APIs.
+// Package bounty reads program metadata from researcher APIs and public catalogs.
 package bounty
 
 import (
@@ -31,9 +31,10 @@ type catalogClient struct {
 }
 
 var platformBases = map[string]string{
-	"intigriti": "https://api.intigriti.com/external/researcher",
-	"hackerone": "https://api.hackerone.com",
-	"bugcrowd":  "https://hacker-api.bugcrowd.com",
+	"intigriti":            "https://api.intigriti.com/external/researcher",
+	"hackerone":            "https://api.hackerone.com",
+	"bugcrowd":             "https://hacker-api.bugcrowd.com",
+	db.BountyProviderChaos: "https://api.github.com/repos/projectdiscovery/public-bugbounty-programs/contents",
 }
 
 var catalogHTTPClient = &http.Client{
@@ -64,6 +65,9 @@ func (c *catalogClient) TestConnection(ctx context.Context) error {
 	case "bugcrowd":
 		_, err := c.bugcrowdPage(ctx, 1, 0)
 		return err
+	case db.BountyProviderChaos:
+		_, err := c.fetchChaos(ctx)
+		return err
 	default:
 		return &providerError{code: "unknown_provider"}
 	}
@@ -77,6 +81,8 @@ func (c *catalogClient) FetchPrograms(ctx context.Context) (db.BountyBatch, erro
 		return c.fetchHackerOne(ctx)
 	case "bugcrowd":
 		return c.fetchBugcrowd(ctx)
+	case db.BountyProviderChaos:
+		return c.fetchChaos(ctx)
 	default:
 		return db.BountyBatch{}, &providerError{code: "unknown_provider"}
 	}
@@ -107,7 +113,7 @@ var connectionMessages = map[string]string{
 	"hacker_api_disabled":   "The Bugcrowd Hacker API is not enabled for this account.",
 	"identity_not_verified": "The Bugcrowd account must complete identity verification.",
 	"user_banned":           "This account is not permitted to use the Bugcrowd Hacker API.",
-	"program_unavailable":   "The program is no longer visible to the configured account.",
+	"program_unavailable":   "The program is no longer available from this source.",
 	"scope_not_published":   "The platform has not published this program's scope.",
 	"scope_unavailable":     "The platform has not provided the complete scope.",
 	"rate_limited":          "The platform rate limit was reached. Retry later.",
@@ -146,6 +152,12 @@ func bountyIssue(id string, confirmed *bool) db.BountySyncIssue {
 }
 
 func httpError(provider string, status int, payload []byte) *providerError {
+	if provider == db.BountyProviderChaos {
+		switch status {
+		case http.StatusUnauthorized, http.StatusForbidden, http.StatusNotFound:
+			return &providerError{code: "service_error"}
+		}
+	}
 	var envelope struct {
 		Code   string `json:"code"`
 		Errors []struct {
@@ -223,6 +235,8 @@ func (c *catalogClient) readOnce(ctx context.Context, path string, out any) erro
 		req.SetBasicAuth(c.config.TokenID, c.config.TokenSecret)
 	case "bugcrowd":
 		req.Header.Set("Authorization", "Token "+c.config.TokenID+":"+c.config.TokenSecret)
+	case db.BountyProviderChaos:
+		req.Header.Set("Accept", "application/vnd.github.raw+json")
 	}
 	resp, err := c.http.Do(req)
 	if err != nil {
@@ -232,6 +246,11 @@ func (c *catalogClient) readOnce(ctx context.Context, path string, out any) erro
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 		payload, _ := io.ReadAll(io.LimitReader(resp.Body, 64*1024))
 		failure := httpError(c.config.Provider, resp.StatusCode, payload)
+		// GitHub can signal a rate limit with 403 as well as 429.
+		if c.config.Provider == db.BountyProviderChaos && resp.StatusCode == http.StatusForbidden &&
+			(resp.Header.Get("X-RateLimit-Remaining") == "0" || resp.Header.Get("Retry-After") != "") {
+			failure.code = "rate_limited"
+		}
 		if resp.StatusCode == http.StatusTooManyRequests {
 			seconds, _ := strconv.Atoi(resp.Header.Get("Retry-After"))
 			if seconds > 0 && seconds <= 60 {

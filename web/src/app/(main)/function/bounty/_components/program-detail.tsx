@@ -56,6 +56,7 @@ export function ProgramDetail({
   const [launching, setLaunching] = React.useState(false);
   const [tab, setTab] = React.useState("overview");
   const [scopeFilter, setScopeFilter] = React.useState(emptyScopeFilter);
+  const isChaos = detail?.provider === "chaos";
 
   function showExcludedAssets() {
     setScopeFilter({ stance: "out", query: "" });
@@ -113,7 +114,8 @@ export function ProgramDetail({
         <SheetHeader className="shrink-0 border-b pr-14">
           <SheetTitle className="break-words">{detail?.name ?? ui("bounty.details")}</SheetTitle>
           <SheetDescription>
-            {detail ? `${bountyLabel(ui, "provider", detail.provider)} · ${detail.external_id}` : ui("bounty.details")}
+            {detail ? bountyLabel(ui, "provider", detail.provider) : ui("bounty.details")}
+            {detail && !isChaos && ` · ${detail.external_id}`}
           </SheetDescription>
         </SheetHeader>
         <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-4">
@@ -136,42 +138,46 @@ export function ProgramDetail({
                 </Alert>
               )}
               <ProgramExclusions program={detail} onShowExcluded={showExcludedAssets} />
-              <Tabs
-                value={tab}
-                onValueChange={(value) => {
-                  setTab(value);
-                  setScopeFilter(emptyScopeFilter);
-                }}
-              >
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <TabsList>
-                    {tabs.map((entry) => (
-                      <TabsTrigger key={entry} value={entry}>
-                        {bountyLabel(ui, "tab", entry)}
-                      </TabsTrigger>
-                    ))}
-                  </TabsList>
-                  {detail.task_id !== null ? (
-                    <Button size="sm" variant="outline" asChild>
-                      <Link href={`/function/tasks/detail?id=${detail.task_id}`}>
-                        <ExternalLinkIcon />
-                        {ui("bounty.openTask")}
-                      </Link>
-                    </Button>
-                  ) : (
-                    <Button size="sm" disabled={launching} onClick={() => void launchTask()}>
-                      <PlayIcon />
-                      {ui(launching ? "bounty.launchingTask" : "bounty.launchTask")}
-                    </Button>
-                  )}
-                </div>
-                <TabsContent value="overview">
-                  <ProgramOverview program={detail} />
-                </TabsContent>
-                <TabsContent value="scope">
-                  <ProgramScopes scopes={detail.scopes} filter={scopeFilter} onFilterChange={setScopeFilter} />
-                </TabsContent>
-              </Tabs>
+              {isChaos ? (
+                <ProgramOverview program={detail} />
+              ) : (
+                <Tabs
+                  value={tab}
+                  onValueChange={(value) => {
+                    setTab(value);
+                    setScopeFilter(emptyScopeFilter);
+                  }}
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <TabsList>
+                      {tabs.map((entry) => (
+                        <TabsTrigger key={entry} value={entry}>
+                          {bountyLabel(ui, "tab", entry)}
+                        </TabsTrigger>
+                      ))}
+                    </TabsList>
+                    {detail.task_id !== null ? (
+                      <Button size="sm" variant="outline" asChild>
+                        <Link href={`/function/tasks/detail?id=${detail.task_id}`}>
+                          <ExternalLinkIcon />
+                          {ui("bounty.openTask")}
+                        </Link>
+                      </Button>
+                    ) : (
+                      <Button size="sm" disabled={launching} onClick={() => void launchTask()}>
+                        <PlayIcon />
+                        {ui(launching ? "bounty.launchingTask" : "bounty.launchTask")}
+                      </Button>
+                    )}
+                  </div>
+                  <TabsContent value="overview">
+                    <ProgramOverview program={detail} />
+                  </TabsContent>
+                  <TabsContent value="scope">
+                    <ProgramScopes scopes={detail.scopes} filter={scopeFilter} onFilterChange={setScopeFilter} />
+                  </TabsContent>
+                </Tabs>
+              )}
             </>
           )}
         </div>
@@ -225,7 +231,8 @@ export function ProgramExclusions({
 function ProgramOverview({ program }: { program: BountyProgramDetail }) {
   const { ui, liveUI } = useUITranslation();
   const { formatDate, formatReward } = useBountyFormats();
-  const sourceURL = externalBountyLink(program.url);
+  const isChaos = program.provider === "chaos";
+  const sourceURL = externalBountyLink(program.url, isChaos);
   const policy = program.policy_text;
 
   async function copyPolicy() {
@@ -243,7 +250,9 @@ function ProgramOverview({ program }: { program: BountyProgramDetail }) {
     { id: "submission_status", text: bountyLabel(ui, "submission_status", program.submission_status) },
     {
       id: "scope",
-      text: ui("bounty.scopeCounts", { in: program.scope_in, out: program.scope_out, unknown: program.scope_unknown }),
+      text: isChaos
+        ? ui("bounty.unknown")
+        : ui("bounty.scopeCounts", { in: program.scope_in, out: program.scope_out, unknown: program.scope_unknown }),
     },
   ];
 
@@ -313,25 +322,28 @@ function ProgramOverview({ program }: { program: BountyProgramDetail }) {
               ],
             ]}
           />
+          {isChaos && <p className="mt-2 text-muted-foreground text-sm">{ui("bounty.chaosScopeNote")}</p>}
           <p className="mt-2 text-muted-foreground text-xs">{ui("bounty.timezone")}</p>
         </CardContent>
       </Card>
-      <Card size="sm">
-        <CardHeader className="flex flex-row items-center justify-between gap-2">
-          <CardTitle>
-            {ui(program.provider === "intigriti" ? "bounty.field.rules_of_engagement" : "bounty.field.policy_text")}
-          </CardTitle>
-          <Button onClick={() => void copyPolicy()} disabled={!policy} variant="outline" size="sm">
-            <CopyIcon />
-            {ui("bounty.copyPolicy")}
-          </Button>
-        </CardHeader>
-        <CardContent>
-          <p className="max-h-72 overflow-auto whitespace-pre-wrap break-words rounded-md bg-muted/45 p-3 text-sm">
-            {policy || ui("bounty.unknown")}
-          </p>
-        </CardContent>
-      </Card>
+      {!isChaos && (
+        <Card size="sm">
+          <CardHeader className="flex flex-row items-center justify-between gap-2">
+            <CardTitle>
+              {ui(program.provider === "intigriti" ? "bounty.field.rules_of_engagement" : "bounty.field.policy_text")}
+            </CardTitle>
+            <Button onClick={() => void copyPolicy()} disabled={!policy} variant="outline" size="sm">
+              <CopyIcon />
+              {ui("bounty.copyPolicy")}
+            </Button>
+          </CardHeader>
+          <CardContent>
+            <p className="max-h-72 overflow-auto whitespace-pre-wrap break-words rounded-md bg-muted/45 p-3 text-sm">
+              {policy || ui("bounty.unknown")}
+            </p>
+          </CardContent>
+        </Card>
+      )}
     </div>
   );
 }

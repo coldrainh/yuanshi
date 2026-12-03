@@ -285,6 +285,32 @@ test("bounty auto task creates one task per eligible program", () => {
   assert.equal(sync.auto_task.created, 0);
 });
 
+test("Chaos syncs without credentials and exposes a read-only catalog entry", () => {
+  const seed = load(`${base}/src/lib/mock/data.ts`);
+  const { createMockBounty } = load(`${base}/src/lib/mock/bounty.ts`);
+  const handle = createMockBounty(seed);
+  const request = (method, resource, body = {}, query = "") =>
+    handle(method, resource.split("/"), new URLSearchParams(query), body);
+
+  const source = request("GET", "providers").providers.find((row) => row.provider === "chaos");
+  assert.equal(source.configured, true);
+  assert.equal(source.token_hint, "");
+  assert.throws(() => request("DELETE", "providers/chaos"), { code: "bounty_public_source" });
+  assert.equal(request("POST", "providers/chaos/test").connection_state, "connected");
+
+  request("PUT", "auto-task", { enabled: true, max_per_run: 1, worker_count: 0 });
+  const sync = request("POST", "sync", { provider: "chaos" });
+  assert.equal(sync.providers[0].state, "connected");
+  assert.equal(sync.auto_task, undefined);
+
+  const { programs } = request("GET", "programs", {}, "provider=chaos");
+  assert.equal(programs.length, 1);
+  const { id, url, scopes } = request("GET", `programs/${programs[0].id}`);
+  assert.equal(url, "https://meadow.example/security");
+  assert.deepEqual(scopes, []);
+  assert.throws(() => request("POST", `programs/${id}/launch-task`), { code: "bounty_catalog_only" });
+});
+
 test("all task detail tabs render their English fixed UI", async () => {
   await i18n.changeLanguage("en");
   for (const [file, name] of [

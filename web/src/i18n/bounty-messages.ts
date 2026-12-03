@@ -4,16 +4,17 @@ export const bountyMessages = {
   "nav.bounty-settings": ["平台配置", "Platform settings"],
   "bounty.catalogTitle": ["赏金项目", "Bounty programs"],
   "bounty.catalogDescription": [
-    "从已配置的平台同步提供赏金的项目。",
-    "Sync paid programs from your configured platforms.",
+    "从赏金平台和公开目录同步提供赏金的项目。",
+    "Sync paid programs from bounty platforms and public catalogs.",
   ],
   "bounty.settingsDescription": [
-    "配置研究者 API 凭据，用于读取平台项目及规则。",
-    "Configure researcher API credentials to read program information and rules.",
+    "管理赏金平台连接和公开目录同步。",
+    "Manage bounty platform connections and public catalog sync.",
   ],
   "bounty.provider.intigriti": ["Intigriti", "Intigriti"],
   "bounty.provider.hackerone": ["HackerOne", "HackerOne"],
   "bounty.provider.bugcrowd": ["Bugcrowd", "Bugcrowd"],
+  "bounty.provider.chaos": ["ProjectDiscovery Chaos", "ProjectDiscovery Chaos"],
   "bounty.sync": ["立即同步", "Sync now"],
   "bounty.syncProvider": ["同步此平台", "Sync this platform"],
   "bounty.syncing": ["同步中…", "Syncing…"],
@@ -80,6 +81,10 @@ export const bountyMessages = {
   "bounty.intigritiScopeNote": [
     "测试或提交报告前，请在 Intigriti 项目原页核对完整的排除条款和严重程度评估。",
     "Check the full Out of scope and Severity assessment sections on the Intigriti program page before testing or reporting.",
+  ],
+  "bounty.chaosScopeNote": [
+    "请在项目原页查看规则和授权范围。",
+    "Check the original program page for its rules and authorized scope.",
   ],
   "bounty.showExcludedAssets": ["查看排除资产", "View excluded assets"],
   "bounty.launchTask": ["发起渗透任务", "Launch penetration task"],
@@ -196,6 +201,7 @@ export const bountyMessages = {
     "研究者 Token 需要 read:engagement_list 权限。",
     "The researcher token needs the read:engagement_list scope.",
   ],
+  "bounty.chaosHelp": ["公开项目目录，免 API Token 同步。", "Sync this public program catalog without an API token."],
   "bounty.mockTokenHelp": [
     "输入并保存任意演示密钥，再同步此平台可演示权限恢复。",
     "Save any demo token, then sync this platform to simulate permission recovery.",
@@ -244,7 +250,15 @@ export const bountyMessages = {
   "bounty.error.bounty_token_required": ["请填写 API Token。", "Enter the API token."],
   "bounty.error.bounty_identifier_required": ["请填写 API Token 标识符。", "Enter the API token identifier."],
   "bounty.error.bounty_invalid_credentials": ["API 凭据格式有误。", "The API credentials are invalid."],
+  "bounty.error.bounty_public_source": [
+    "此公开目录支持直接同步，免 API 凭据。",
+    "This public catalog is available without API credentials.",
+  ],
   "bounty.error.bounty_invalid_request": ["请求无效。", "The request is invalid."],
+  "bounty.error.bounty_catalog_only": [
+    "此项目为只读目录条目。",
+    "This program is available as a read-only catalog entry.",
+  ],
   "bounty.error.bounty_task_exists": [
     "该项目已创建过渗透任务，请直接打开已有任务。",
     "A penetration task already exists for this program. Open the existing task instead.",
@@ -293,8 +307,8 @@ export const bountyMessages = {
   "bounty.error.bad_response": ["平台返回的资料格式异常。", "The platform returned an unexpected response."],
   "bounty.error.service_error": ["平台 API 请求失败。", "The platform API request failed."],
   "bounty.error.program_unavailable": [
-    "当前账号已无法读取该项目。",
-    "The program is no longer visible to the configured account.",
+    "该项目已无法从此来源获取。",
+    "The program is no longer available from this source.",
   ],
   "bounty.error.scope_not_published": [
     "平台尚未发布该项目的范围。",

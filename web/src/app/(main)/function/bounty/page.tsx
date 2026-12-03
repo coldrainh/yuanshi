@@ -286,7 +286,8 @@ export default function BountyCatalogPage() {
                       {row.name}
                     </Button>
                     <p className="mt-1 text-muted-foreground text-xs">
-                      {bountyLabel(ui, "provider", row.provider)} · {row.external_id}
+                      {bountyLabel(ui, "provider", row.provider)}
+                      {row.provider !== "chaos" && ` · ${row.external_id}`}
                     </p>
                     {row.task_id !== null && (
                       <Badge variant="outline" className="mt-1">
@@ -305,7 +306,13 @@ export default function BountyCatalogPage() {
                   <TableCell className="font-medium tabular-nums">{formatReward(row)}</TableCell>
                   <TableCell>
                     <p className="text-xs">
-                      {ui("bounty.scopeCounts", { in: row.scope_in, out: row.scope_out, unknown: row.scope_unknown })}
+                      {row.provider === "chaos"
+                        ? ui("bounty.unknown")
+                        : ui("bounty.scopeCounts", {
+                            in: row.scope_in,
+                            out: row.scope_out,
+                            unknown: row.scope_unknown,
+                          })}
                     </p>
                     {row.scope_no_bounty > 0 && (
                       <Badge variant="destructive" className="mt-1">

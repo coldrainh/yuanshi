@@ -180,6 +180,15 @@ export const bountyPrograms: BountyProgramDetail[] = [
     payout_min: 75,
     payout_max: 1200,
   }),
+  demoBountyProgram({
+    id: 5,
+    name: "Meadow Labs",
+    provider: "chaos",
+    external_id: "https://meadow.example/security",
+    url: "https://meadow.example/security",
+    visibility: "public",
+    policy_text: undefined,
+  }),
 ];
 
 export const bountyProviders: BountyProvider[] = [

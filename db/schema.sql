@@ -1703,9 +1703,9 @@ CREATE TABLE IF NOT EXISTS mcp_audit_log (
 
 -- Bug bounty catalog.
 CREATE TABLE IF NOT EXISTS bounty_providers (
-    provider          TEXT PRIMARY KEY CHECK (provider IN ('intigriti','hackerone','bugcrowd')),
+    provider          TEXT PRIMARY KEY,
     token_id          TEXT NOT NULL DEFAULT '',
-    token_secret      TEXT NOT NULL CHECK (token_secret <> ''),
+    token_secret      TEXT NOT NULL,
     token_hint        TEXT NOT NULL DEFAULT '',
     revision          BIGINT NOT NULL DEFAULT 1,
     connection_state  TEXT NOT NULL DEFAULT 'unchecked'
@@ -1716,13 +1716,21 @@ CREATE TABLE IF NOT EXISTS bounty_providers (
     created_at        TIMESTAMPTZ NOT NULL DEFAULT now(),
     updated_at        TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+ALTER TABLE bounty_providers DROP CONSTRAINT IF EXISTS bounty_providers_provider_check,
+    DROP CONSTRAINT IF EXISTS bounty_providers_token_secret_check;
+ALTER TABLE bounty_providers ADD CONSTRAINT bounty_providers_provider_check
+    CHECK (provider IN ('intigriti','hackerone','bugcrowd','chaos')),
+    ADD CONSTRAINT bounty_providers_token_secret_check
+    CHECK ((provider = 'chaos' AND token_id = '' AND token_secret = '' AND token_hint = '') OR
+           (provider <> 'chaos' AND token_secret <> ''));
+INSERT INTO bounty_providers (provider, token_secret) VALUES ('chaos', '') ON CONFLICT (provider) DO NOTHING;
 DROP TRIGGER IF EXISTS trg_bounty_providers_upd ON bounty_providers;
 CREATE TRIGGER trg_bounty_providers_upd BEFORE UPDATE ON bounty_providers
     FOR EACH ROW EXECUTE FUNCTION set_updated_at();
 
 CREATE TABLE IF NOT EXISTS bounty_programs (
     id                  BIGSERIAL PRIMARY KEY,
-    provider            TEXT NOT NULL CHECK (provider IN ('intigriti','hackerone','bugcrowd')),
+    provider            TEXT NOT NULL,
     external_id         TEXT NOT NULL CHECK (external_id <> ''),
     name                TEXT NOT NULL CHECK (name <> ''),
     url                 TEXT NOT NULL DEFAULT '',
@@ -1751,6 +1759,9 @@ CREATE TABLE IF NOT EXISTS bounty_programs (
     updated_at          TIMESTAMPTZ NOT NULL DEFAULT now(),
     UNIQUE (provider, external_id)
 );
+ALTER TABLE bounty_programs DROP CONSTRAINT IF EXISTS bounty_programs_provider_check;
+ALTER TABLE bounty_programs ADD CONSTRAINT bounty_programs_provider_check
+    CHECK (provider IN ('intigriti','hackerone','bugcrowd','chaos'));
 CREATE INDEX IF NOT EXISTS idx_bounty_programs_synced ON bounty_programs(last_synced_at DESC, id DESC);
 CREATE INDEX IF NOT EXISTS idx_bounty_programs_sync_status ON bounty_programs(sync_status);
 DROP TRIGGER IF EXISTS trg_bounty_programs_upd ON bounty_programs;

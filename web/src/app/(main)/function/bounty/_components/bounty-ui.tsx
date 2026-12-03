@@ -78,10 +78,11 @@ export function bountyID(query: URLSearchParams, name: string) {
   return Number.isSafeInteger(id) && id > 0 ? id : null;
 }
 
-export function externalBountyLink(value: string) {
+export function externalBountyLink(value: string, allowHttp = false) {
   try {
     const url = new URL(value);
-    return url.protocol === "https:" && !url.username && !url.password ? url.href : null;
+    const isWebURL = url.protocol === "https:" || (allowHttp && url.protocol === "http:");
+    return isWebURL && !url.username && !url.password ? url.href : null;
   } catch {
     return null;
   }

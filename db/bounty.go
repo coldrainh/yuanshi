@@ -9,7 +9,10 @@ import (
 	"time"
 )
 
-const BountyUnknown = "unknown"
+const (
+	BountyUnknown       = "unknown"
+	BountyProviderChaos = "chaos"
+)
 
 var (
 	ErrBountyCredentialRequired = errors.New("a token is required")
@@ -18,7 +21,7 @@ var (
 
 func IsBountyProvider(provider string) bool {
 	switch provider {
-	case "intigriti", "hackerone", "bugcrowd":
+	case "intigriti", "hackerone", "bugcrowd", BountyProviderChaos:
 		return true
 	default:
 		return false

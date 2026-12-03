@@ -62,6 +62,39 @@ func applyBountyTestBatch(t *testing.T, d *DB, provider string, batch BountyBatc
 	return summary
 }
 
+func TestChaosCatalogPersistsWithoutCredentialsOrTaskEligibility(t *testing.T) {
+	d, ctx := openBountyTestDB(t), t.Context()
+	const source = BountyProviderChaos
+	provider, err := d.BountyCredentials(ctx, source)
+	if err != nil || !provider.Configured || provider.TokenID != "" || provider.TokenSecret != "" || provider.TokenHint != "" {
+		t.Fatalf("public source configuration: configured=%t err=%v", provider.Configured, err)
+	}
+
+	const link = "https://sample.example/policy"
+	batch := BountyBatch{Complete: true, Connection: BountyConnection{State: "connected"}, Programs: []BountySnapshot{{
+		Program: BountyProgram{ExternalID: link, Name: "Paid fixture", URL: link, Visibility: "public", Kind: "bounty"},
+	}}}
+	if summary := applyBountyTestBatch(t, d, source, batch); summary.Added != 1 || summary.Errors != 0 {
+		t.Fatalf("first import: %+v", summary)
+	}
+	if summary := applyBountyTestBatch(t, d, source, batch); summary.Unchanged != 1 || summary.Errors != 0 {
+		t.Fatalf("repeated import: %+v", summary)
+	}
+	rows, _, err := d.ListBountyPrograms(ctx, BountyProgramFilter{Provider: source, Q: "sample.example"})
+	if err != nil || len(rows) != 1 || rows[0].URL != link || rows[0].Status != BountyUnknown || rows[0].ScopeIn != 0 {
+		t.Fatalf("public catalog filter: rows=%+v err=%v", rows, err)
+	}
+
+	// Even a stored entry with values that normally qualify stays out of the task queue.
+	batch.Programs[0].Program.Status = "active"
+	batch.Programs[0].Program.Participation = "open"
+	batch.Programs[0].Scopes = []BountyScope{{Item: "fixture.example", Stance: "in"}}
+	applyBountyTestBatch(t, d, source, batch)
+	if count, err := d.CountBountyAutoTaskCandidates(ctx); err != nil || count != 0 {
+		t.Fatalf("catalog-only entries in task queue: count=%d err=%v", count, err)
+	}
+}
+
 func TestBountySnapshotSyncLifecycle(t *testing.T) {
 	d, ctx := openBountyTestDB(t), t.Context()
 	if _, err := d.SaveBountyProvider(ctx, "hackerone", "fixture", "test-secret-8fa1"); err != nil {

@@ -89,6 +89,7 @@ type BountyAutoTaskCandidate struct {
 const bountyAutoTaskEligible = ` FROM bounty_programs p
 	LEFT JOIN bounty_program_tasks bt ON bt.program_id=p.id
 	WHERE bt.task_id IS NULL
+	  AND p.provider <> 'chaos'
 	  AND p.sync_status='synced'
 	  AND p.status='active'
 	  AND p.submission_status IN ('accepting','unknown')

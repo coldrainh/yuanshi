@@ -23,7 +23,7 @@ function providerName(value: unknown): BountyProviderName {
 function emptyProvider(provider: BountyProviderName): BountyProvider {
   return {
     provider,
-    configured: false,
+    configured: provider === "chaos",
     token_id: "",
     token_hint: "",
     connection_state: "unchecked",
@@ -75,6 +75,7 @@ export function createMockBounty(seed: { bountyProviders: BountyProvider[]; boun
   function eligiblePrograms() {
     return programs.filter(
       (row) =>
+        row.provider !== "chaos" &&
         row.task_id === null &&
         row.sync_status === "synced" &&
         row.status === "active" &&
@@ -225,6 +226,7 @@ export function createMockBounty(seed: { bountyProviders: BountyProvider[]; boun
       if (method === "GET" && !id) return { providers: BOUNTY_PROVIDERS.map(getSettings) };
       const provider = providerName(id);
       if (method === "POST" && action === "test") return verify(provider, now);
+      if (provider === "chaos" && !action && (method === "PUT" || method === "DELETE")) fail("bounty_public_source");
       if (method === "DELETE" && !action) {
         settings.delete(provider);
         return undefined;
@@ -276,6 +278,7 @@ export function createMockBounty(seed: { bountyProviders: BountyProvider[]; boun
     if (resource === "programs" && method === "POST" && action === "launch-task") {
       const program = programs.find((row) => row.id === Number(id)) ?? fail("bounty_not_found");
       if (program.task_id !== null) fail("bounty_task_exists");
+      if (program.provider === "chaos") fail("bounty_catalog_only");
       const taskID = 900 + program.id;
       program.task_id = taskID;
       return {
@@ -296,7 +299,8 @@ export function createMockBounty(seed: { bountyProviders: BountyProvider[]; boun
       const response: { providers: BountySyncSummary[]; auto_task?: BountyAutoTaskRun } = {
         providers: configured.map((provider) => sync(provider, now)),
       };
-      if (autoConfig.enabled) response.auto_task = runAutoTasks();
+      if (autoConfig.enabled && configured.some((provider) => provider !== "chaos"))
+        response.auto_task = runAutoTasks();
       return response;
     }
 
