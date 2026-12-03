@@ -3,17 +3,71 @@ package agent
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log"
 	"net"
 	"net/url"
+	"os"
+	"strconv"
 	"strings"
+	"time"
 
 	"github.com/Autumn-27/artex/db"
 	"github.com/Autumn-27/artex/internal/rscan"
 	"github.com/Autumn-27/artex/internal/rscan/model"
 	actool "github.com/Autumn-27/norma/tool"
 )
+
+// 单次调用的两个硬边界。xss_scan 是同步扫描（rscan 跑完才返回，自身没有超时），
+// 而它挂在 worker 的一个 turn 上：目标一多，单次调用就会跑十几分钟乃至更久，
+// 期间要么撞上 LLM 侧的抖动、要么被 ctx 取消，最终写回一个"0 命中"的空结果，
+// 看起来就像"扫了但什么都没发现"。
+//
+// 因此这里强制两件事：
+//  1. 单次目标数上限（默认 5）——把"每批 10-30 域"这种批量塞法直接挡在入口，
+//     并明确告诉调用方要拆批；
+//  2. 扫描自身的 deadline（默认 8 分钟）——到点即停，但把已产出的发现照常上报，
+//     并在结果里标 timeout=true，避免"超时=零结果"这种误读。
+//
+// 两者都可用环境变量覆盖：ARTEX_XSS_SCAN_MAX_TARGETS、ARTEX_XSS_SCAN_TIMEOUT_SECONDS（0=不限）。
+const (
+	defaultXSSScanMaxTargets = 5
+	defaultXSSScanTimeout    = 8 * time.Minute
+	maxXSSScanTargetsCap     = 50
+	maxXSSScanTimeoutCap     = time.Hour
+)
+
+func xssScanMaxTargets() int {
+	raw := strings.TrimSpace(os.Getenv("ARTEX_XSS_SCAN_MAX_TARGETS"))
+	if raw == "" {
+		return defaultXSSScanMaxTargets
+	}
+	n, err := strconv.Atoi(raw)
+	if err != nil || n < 1 {
+		return defaultXSSScanMaxTargets
+	}
+	if n > maxXSSScanTargetsCap {
+		return maxXSSScanTargetsCap
+	}
+	return n
+}
+
+func xssScanTimeout() time.Duration {
+	raw := strings.TrimSpace(os.Getenv("ARTEX_XSS_SCAN_TIMEOUT_SECONDS"))
+	if raw == "" {
+		return defaultXSSScanTimeout
+	}
+	n, err := strconv.Atoi(raw)
+	if err != nil || n < 0 {
+		return defaultXSSScanTimeout
+	}
+	d := time.Duration(n) * time.Second
+	if d > maxXSSScanTimeoutCap {
+		return maxXSSScanTimeoutCap
+	}
+	return d // 0 = 不限时
+}
 
 // xssScan exposes the bundled rscan XSS engine as a per-task tool. It runs the
 // engine synchronously (a scan can take minutes) and records every finding via
@@ -69,6 +123,14 @@ func (t *ToolSet) runXSSScan(ctx context.Context, in json.RawMessage) (actool.Re
 	if len(allowed) == 0 {
 		return actool.Errorf(fmt.Sprintf("所有目标均不在任务范围内：%s。请先用 add_task_scope 明确范围或改用范围内的资产。", strings.Join(rejected, ", "))), nil
 	}
+	// 单次目标数上限：xss_scan 是同步扫描，一次塞几十个域名必然跑不完，还会连带把
+	// 后续补扫的 budget 一起耗掉。挡在入口并给出拆批指引，比让它跑到一半被 ctx 砍掉好。
+	if maxTargets := xssScanMaxTargets(); len(allowed) > maxTargets {
+		return actool.Errorf(fmt.Sprintf(
+			"单次 xss_scan 最多 %d 个目标（本次 %d 个，已按范围过滤后计数）。它是同步扫描，一次跑几十个域名会在中途被掐断、结果还会丢；"+
+				"请拆成多批，每批 ≤%d 个（优先带参数的 endpoint/高价值域），先 confirm=false 侦察再对命中点 confirm=true。",
+			maxTargets, len(allowed), maxTargets)), nil
+	}
 
 	enableDOM := true
 	if a.EnableDOM != nil {
@@ -86,9 +148,9 @@ func (t *ToolSet) runXSSScan(ctx context.Context, in json.RawMessage) (actool.Re
 		Logf:         func(format string, args ...any) { log.Printf("[xss_scan] "+format, args...) },
 	}
 
-	findings, scanErr := rscan.Scan(ctx, opts)
+	findings, timedOut, scanErr := runScanWithBudget(ctx, opts)
 	if scanErr != nil {
-		return actool.Errorf(fmt.Sprintf("扫描失败: %v", scanErr)), nil
+		return actool.Errorf(scanErr.Error()), nil
 	}
 
 	reported, ids, reportErr := t.reportFindings(ctx, findings)
@@ -104,8 +166,41 @@ func (t *ToolSet) runXSSScan(ctx context.Context, in json.RawMessage) (actool.Re
 		"reported_ids": ids,
 		"note":         "默认只发无害探针；confirm 模式才发送攻击载荷。",
 	}
+	if timedOut {
+		result["timeout"] = true
+		result["note"] = "扫描到达单次时限被中止，只上报了中途已确认的部分；请把目标拆得更小再补扫剩余目标。"
+		raw, _ := json.Marshal(result)
+		return actool.Text(fmt.Sprintf("xss_scan partial (timeout): %s", raw)), nil
+	}
 	raw, _ := json.Marshal(result)
 	return actool.Text(fmt.Sprintf("xss_scan finished: %s", raw)), nil
+}
+
+// runScanWithBudget 给 rscan.Scan 套一层单次时限，并把「超时」与「真错误」区分开：
+// rscan 在 ctx 被取消时不会返回 error，而是直接带着已经产出的结果往下走（见
+// internal/rscan/scan.go 的 crawler.Run 分支），所以只看 error 会把超时误报成成功。
+func runScanWithBudget(ctx context.Context, opts rscan.Options) (findings []*model.Finding, timedOut bool, err error) {
+	budget := xssScanTimeout()
+	if budget <= 0 {
+		findings, err = rscan.Scan(ctx, opts)
+		return findings, false, err
+	}
+	scanCtx, cancel := context.WithTimeout(ctx, budget)
+	defer cancel()
+	findings, err = rscan.Scan(scanCtx, opts)
+	switch {
+	case errors.Is(scanCtx.Err(), context.DeadlineExceeded):
+		// 是我们自己的预算到点，不是调用方取消：把已有结果留下，标注 partial。
+		log.Printf("[xss_scan] 到达单次时限 %s，返回已确认的 %d 条发现", budget, len(findings))
+		return findings, true, nil
+	case errors.Is(ctx.Err(), context.Canceled):
+		// 任务被暂停/终止：让调用方看到取消，而不是伪装成跑完了。
+		return nil, false, fmt.Errorf("扫描被取消: %w", ctx.Err())
+	}
+	if err != nil {
+		return nil, false, fmt.Errorf("扫描失败: %w", err)
+	}
+	return findings, false, nil
 }
 
 // filterByScope 把 targets 分成「范围内」与「越界」两组。任务未启用范围
