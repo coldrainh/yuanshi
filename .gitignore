@@ -69,3 +69,6 @@ Thumbs.db
 /bench/
 /Dockerfile.bench
 /Dockerfile.bench.v2
+
+# skills 目录的打包产物（源文件已入库，zip 只是重复副本）
+/skills/*.zip
