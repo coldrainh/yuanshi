@@ -16,6 +16,7 @@ import (
 	"net/http"
 	"os"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
 
@@ -413,6 +414,20 @@ func (t quotaAwareTransport) RoundTrip(req *http.Request) (*http.Response, error
 	// 429 branch below reads through this wrapper, so its body lands in the
 	// capture before being replaced.
 	resp.Body = capt.TeeResponse(resp.StatusCode, resp.Body)
+
+	if resp.StatusCode == http.StatusOK {
+		// 缓存用量归一化：DeepSeek/vLLM 风格的上游用 prompt_cache_hit_tokens 报
+		// 前缀缓存，而 norma 只读 OpenAI 的 prompt_tokens_details.cached_tokens，
+		// 于是命中数在解析层被丢光、缓存命中率恒为 0。这里在交付给 norma 之前
+		// 补齐字段。刻意排在 TeeResponse 之后：raw_response 记的仍是上游原字节，
+		// 排查时看到的仍是网关真正回了什么。见 usage_normalize.go。
+		var newLen int64
+		resp.Body, newLen = normalizeUsageBody(resp.Header.Get("content-type"), resp.Body)
+		if newLen >= 0 {
+			resp.ContentLength = newLen
+			resp.Header.Set("content-length", strconv.FormatInt(newLen, 10))
+		}
+	}
 
 	if resp.StatusCode != http.StatusTooManyRequests {
 		return resp, nil
