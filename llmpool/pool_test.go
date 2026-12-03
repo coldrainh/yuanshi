@@ -368,3 +368,72 @@ func TestExpiredWindowIsClosed(t *testing.T) {
 		t.Fatal("expired window should read as closed")
 	}
 }
+
+// 同模型的两个 profile：重试之间必须插入间隔，否则就是把同一个请求秒级连打给
+// 同一个上游（429/准入拒绝会被放大成"链已耗尽"）。
+func TestSameModelRetryIsPaced(t *testing.T) {
+	prev := &Member{ID: 1, Name: "flash1", Model: "deepseek/x"}
+	next := &Member{ID: 3, Name: "flash3", Model: "deepseek/x"}
+	other := &Member{ID: 4, Name: "other", Model: "gpt/y"}
+
+	if !sameModel(prev, next) {
+		t.Fatal("同一 model 应判为同模型")
+	}
+	if sameModel(prev, other) {
+		t.Fatal("不同 model 不应判为同模型")
+	}
+	if sameModel(nil, next) || sameModel(prev, nil) {
+		t.Fatal("nil 成员不应判为同模型")
+	}
+
+	p := &Pool{sameModelDelay: 80 * time.Millisecond}
+	start := time.Now()
+	p.paceSameModel(context.Background(), prev, next)
+	if elapsed := time.Since(start); elapsed < 60*time.Millisecond {
+		t.Fatalf("同模型重试没有等待，elapsed=%s", elapsed)
+	}
+
+	// 不同模型：必须立即返回
+	start = time.Now()
+	p.paceSameModel(context.Background(), prev, other)
+	if elapsed := time.Since(start); elapsed > 40*time.Millisecond {
+		t.Fatal("不同模型之间不应等待")
+	}
+	p.sameModelDelay = 0
+	start = time.Now()
+	p.paceSameModel(context.Background(), prev, next)
+	if elapsed := time.Since(start); elapsed > 40*time.Millisecond {
+		t.Fatal("delay=0 时不应等待")
+	}
+}
+
+func TestSameModelDelayEnv(t *testing.T) {
+	t.Setenv("ARTEX_LLM_SAME_MODEL_RETRY_MS", "")
+	if got := sameModelRetryDelay(); got != defaultSameModelRetryDelay {
+		t.Fatalf("empty env → default, got %s", got)
+	}
+	t.Setenv("ARTEX_LLM_SAME_MODEL_RETRY_MS", "0")
+	if got := sameModelRetryDelay(); got != 0 {
+		t.Fatalf("0 → disabled, got %s", got)
+	}
+	t.Setenv("ARTEX_LLM_SAME_MODEL_RETRY_MS", "90000")
+	if got := sameModelRetryDelay(); got != time.Minute {
+		t.Fatalf("oversized env 应封顶 1m, got %s", got)
+	}
+	t.Setenv("ARTEX_LLM_SAME_MODEL_RETRY_MS", "bogus")
+	if got := sameModelRetryDelay(); got != defaultSameModelRetryDelay {
+		t.Fatalf("非法值应回落默认, got %s", got)
+	}
+}
+
+// 单模型链仍要有多个成员可用（否则会改变现有单配置行为），但必须告警一次。
+func TestSingleModelChainStillBuilds(t *testing.T) {
+	members := []*Member{
+		{ID: 1, Name: "a", Model: "deepseek/x", Prov: &fakeProv{name: "a"}},
+		{ID: 2, Name: "b", Model: "deepseek/x", Prov: &fakeProv{name: "b"}},
+	}
+	p := New(members, nil)
+	if p == nil || len(p.Members()) != 2 {
+		t.Fatal("同模型链也应正常构建两个成员")
+	}
+}

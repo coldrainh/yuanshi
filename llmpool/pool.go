@@ -6,10 +6,12 @@ import (
 	"fmt"
 	"iter"
 	"log"
+	"os"
 	"regexp"
 	"strconv"
 	"strings"
 	"sync/atomic"
+	"time"
 
 	"github.com/Autumn-27/norma/llm"
 )
@@ -42,6 +44,32 @@ const RankActive = int(^uint(0)>>1) - 1
 // ErrExhausted is returned when every member of the chain failed.
 var ErrExhausted = errors.New("LLM 轮询：所有配置均不可用")
 
+// sameModelRetryDelay 是同一条链上「连续两个成员其实是同一个模型」时，两次尝试
+// 之间的固定间隔。默认 2s，可用 ARTEX_LLM_SAME_MODEL_RETRY_MS 覆盖（0 = 关）。
+//
+// 为什么需要：多个 profile 指向同一个 model 时（例如 4 个 profile 都是
+// deepseek-v4.1-flash-free），所谓「故障转移」只是把同一个请求在几秒内连打给同一个
+// 上游。对 429/5xx 这类限流与准入拒绝，秒级连打只会加重对方的负载判定，并把
+// 「一次失败」放大成「四次失败 + 一次链耗尽」。给它一点间隔，才可能真正错过限流窗口。
+const defaultSameModelRetryDelay = 2 * time.Second
+
+// sameModelRetryDelay 解析环境变量覆盖值（毫秒，0 = 关闭，上限 1 分钟）。
+func sameModelRetryDelay() time.Duration {
+	raw := strings.TrimSpace(os.Getenv("ARTEX_LLM_SAME_MODEL_RETRY_MS"))
+	if raw == "" {
+		return defaultSameModelRetryDelay
+	}
+	ms, err := strconv.Atoi(raw)
+	if err != nil || ms < 0 {
+		return defaultSameModelRetryDelay
+	}
+	d := time.Duration(ms) * time.Millisecond
+	if d > time.Minute {
+		d = time.Minute
+	}
+	return d
+}
+
 // Pool is an llm.Provider that fails over across an ordered chain of members.
 // It is safe for concurrent use: members are immutable after construction and
 // all mutable state lives in the shared Registry.
@@ -49,6 +77,8 @@ type Pool struct {
 	members []*Member // in chain order (active first, then priority DESC)
 	health  *Registry
 	rr      atomic.Uint64 // rotates the starting point within an equal-priority group
+	// sameModelDelay 见 sameModelRetryDelay：同模型连续重试之间的间隔。
+	sameModelDelay time.Duration
 }
 
 // New builds a Pool over members (already in chain order). Returns nil when the
@@ -61,7 +91,32 @@ func New(members []*Member, health *Registry) *Pool {
 	if health == nil {
 		health = NewRegistry(nil, nil)
 	}
-	return &Pool{members: members, health: health}
+	p := &Pool{members: members, health: health, sameModelDelay: sameModelRetryDelay()}
+	p.warnIfSingleModel()
+	return p
+}
+
+// warnIfSingleModel 在整条链只覆盖一个模型时提示一次：这种池不构成真正的冗余，
+// 换 profile 打到的还是同一个上游，运维看到 429/5xx 时容易误以为是「已经故障转移过」。
+func (p *Pool) warnIfSingleModel() {
+	model := ""
+	for _, m := range p.members {
+		key := strings.ToLower(strings.TrimSpace(m.Model))
+		if key == "" {
+			return // 模型未知（自定义/测试用），不做判断
+		}
+		if model == "" {
+			model = key
+			continue
+		}
+		if key != model {
+			return // 链上确有不同模型
+		}
+	}
+	if model == "" || len(p.members) < 2 {
+		return
+	}
+	log.Printf("[llmpool] 链上 %d 个配置全部指向同一模型 %q：故障转移不会换后端，仅在同一个上游上重试", len(p.members), p.members[0].Model)
 }
 
 // Members returns the chain in order (read-only).
@@ -83,7 +138,10 @@ func (p *Pool) Stream(ctx context.Context, req llm.CompletionRequest) iter.Seq2[
 	order := p.order(req)
 	return func(yield func(llm.StreamEvent, error) bool) {
 		var lastErr error
+		var prev *Member
 		for i, m := range order {
+			p.paceSameModel(ctx, prev, m)
+			prev = m
 			emitted := false
 			var failed error
 			for ev, err := range m.Prov.Stream(ctx, req) {
@@ -130,7 +188,10 @@ func (p *Pool) Stream(ctx context.Context, req llm.CompletionRequest) iter.Seq2[
 func (p *Pool) Complete(ctx context.Context, req llm.CompletionRequest) (llm.Message, string, llm.Usage, error) {
 	order := p.order(req)
 	var lastErr error
+	var prev *Member
 	for i, m := range order {
+		p.paceSameModel(ctx, prev, m)
+		prev = m
 		msg, sr, usage, err := m.Prov.Complete(ctx, req)
 		if err == nil {
 			p.health.Pass(m.ID)
@@ -165,6 +226,10 @@ func (p *Pool) Complete(ctx context.Context, req llm.CompletionRequest) (llm.Mes
 // equal-priority group so same-priority profiles share the load. Never returns an
 // empty slice — if everything is filtered out, the head of the chain is tried
 // anyway, since stalling the engine is worse than one more failed request.
+//
+// 刻意不做"同 model 去重"：多份指向同一 model 的 key 往往配额独立，是免费档唯一
+// 可用的轮换手段。去掉它们会把链砍短，反而降低通过率（实测线上 4 份 free key + 1
+// 个付费后端，去重后只剩 2 个成员）。
 func (p *Pool) order(req llm.CompletionRequest) []*Member {
 	est := estimateTokens(req)
 	var open []*Member
@@ -220,6 +285,32 @@ func statusOf(err error) int {
 	}
 	code, _ := strconv.Atoi(m[1])
 	return code
+}
+
+// paceSameModel sleeps before a retry that lands on the SAME model as the attempt
+// that just failed. It is a no-op when either side is unknown or the models differ,
+// and it never extends past the caller's context.
+func (p *Pool) paceSameModel(ctx context.Context, prev, next *Member) {
+	if p == nil || p.sameModelDelay <= 0 || !sameModel(prev, next) {
+		return
+	}
+	log.Printf("[llmpool] 配置 %q → %q 同属模型 %q，等待 %s 后再重试（同一上游秒级连打只会加重限流）",
+		prev.Name, next.Name, next.Model, p.sameModelDelay)
+	t := time.NewTimer(p.sameModelDelay)
+	defer t.Stop()
+	select {
+	case <-ctx.Done():
+	case <-t.C:
+	}
+}
+
+func sameModel(a, b *Member) bool {
+	if a == nil || b == nil {
+		return false
+	}
+	am := strings.ToLower(strings.TrimSpace(a.Model))
+	bm := strings.ToLower(strings.TrimSpace(b.Model))
+	return am != "" && am == bm
 }
 
 // shouldFailover reports whether err justifies trying the next profile.

@@ -257,8 +257,33 @@ func artifactSpec(dir string) string {
 // workerArtifactSpec is the worker's 段 [C]: its per-intent run dir is pre-created
 // by the engine (ensureRunDir), so it just writes relative paths there — no manual
 // mkdir, no cross-worker name collisions.
-func workerArtifactSpec(runDir string) string {
-	return "\n\n**中间产物输出规约**：脚本、payload、抓到的响应体、临时数据等一切中间产物，**一律写到本次意图的专属工作目录 " + runDir + "**（已自动建好，直接用相对路径写在这里即可，无需再手动建目录）——**不要写 /tmp、不要用其它绝对路径**。"
+//
+// 刻意**不含具体路径**：runDir 形如 <dataDir>/tasks/<taskID>/i<intentID>，带意图 id，
+// 而这段位于 **system prompt**，是整条请求的前缀。把它写死在 system 里，等于给每条意图
+// 都造一个独有的前缀——对按前缀匹配缓存的上游（如返回 429 cache_only_cold 的免费档），
+// 每条意图的第一个 token 都会被拒，缓存命中率必然为 0。
+//
+// 具体路径改由首条 user 消息给出（见 renderRunDirHint），user 消息在 system 之后，
+// 不参与前缀匹配，因此不影响缓存，也不丢失信息。
+func workerArtifactSpec() string {
+	return "\n\n**中间产物输出规约**：脚本、payload、抓到的响应体、临时数据等一切中间产物，**一律写到本次意图的专属工作目录**（目录已自动建好，具体路径见本次任务说明的开头；直接用相对路径写即可，无需再手动建目录）——**不要写 /tmp、不要用其它绝对路径**。"
+}
+
+// renderRunDirHint 把本次意图的具体工作目录告诉 worker。它是 user 消息的一部分，
+// 不参与 system 前缀，所以不同意图之间共用同一份缓存前缀。
+func renderRunDirHint(runDir string) string {
+	if runDir == "" {
+		return ""
+	}
+	return "\n\n【本次意图的工作目录（中间产物写这里）】：" + runDir
+}
+
+func workerSystem(proxyAddr, caCert, dataDir string) string {
+	body := renderSystem("worker", workerDefaultTmpl, WorkerVars{ProxyAddr: proxyAddr, DataDir: dataDir, Now: nowStr()})
+	// caCert is present only when the recording MITM is on, which is exactly when
+	// the traffic_* tools are registered — so it gates the traffic-tool note.
+	// Optional finding guidance is added for every role after tool resolution.
+	return body + workerTrafficBlock(caCert != "") + workerArtifactSpec()
 }
 
 // ensureRunDir builds and creates an agent's working directory under base:
@@ -277,14 +302,6 @@ func ensureRunDir(base string, taskID, intentID int64) string {
 
 // cmdOutDir is the SDK large-tool-output spill dir under an agent's run dir.
 func cmdOutDir(dir string) string { return filepath.Join(dir, "cmd-output") }
-
-func workerSystem(proxyAddr, caCert, dataDir, runDir string) string {
-	body := renderSystem("worker", workerDefaultTmpl, WorkerVars{ProxyAddr: proxyAddr, DataDir: dataDir, Now: nowStr()})
-	// caCert is present only when the recording MITM is on, which is exactly when
-	// the traffic_* tools are registered — so it gates the traffic-tool note.
-	// Optional finding guidance is added for every role after tool resolution.
-	return body + workerTrafficBlock(caCert != "") + workerArtifactSpec(runDir)
-}
 
 // renderIntentTask formats the claimed intent for the worker's launch USER message:
 // the intent is the worker's whole job. It used to live in the system prompt; it now
@@ -315,12 +332,20 @@ func renderIntentTask(intent *db.Node) string {
 // must NOT widen the worker's job — it still does only its assigned intent. Its sole
 // purpose is letting the worker read context (existing facts/assets/hints)
 // so it avoids redundant work and doesn't re-derive what others already found.
+//
+// 对快照做了一次【只为 worker 的压缩】：worker 只做领到手的那条意图，它需要的"大局"
+// 只是"别人已经测过什么、别重复"。15 段 digest 全文 + 最多 50 条 hint 全文对一个单意图
+// 执行者没有增量价值（全文可用 node_detail / expand_digest 按需取），却会把这条启动消息
+// 从几千字节撑到六万多字节——那是每个 worker 首轮都要付一次的 prefill 成本。
 func renderWorkerGraphOverview(data map[string]any) string {
+	if data == nil {
+		return "" // 无探索图（非任务上下文）：不发态势块，worker 照常按意图执行
+	}
 	// coverage 是给规划者判断「哪类测得少 / 要不要扩范围」的信号，与 worker「只做领到的
 	// 那条意图、别追未覆盖的点」的职责边界相悖 → 从 worker 视图里剔除。data 是本次 worker
 	// 专属的新 map，删键不影响 planner。
 	delete(data, "coverage")
-	b, err := json.Marshal(data)
+	b, err := json.Marshal(compactWorkerOverview(data))
 	if err != nil {
 		return "" // fall back silently: the worker just won't have the global context
 	}
@@ -328,6 +353,123 @@ func renderWorkerGraphOverview(data map[string]any) string {
 		"下面是整个任务当前的探索概况。用途有两个：一是知道别人已发现什么，别重复；二是让你探自己这条意图时，能联想到它和全局的关系。\n" +
 		"**发散是好事**：探本意图时尽管深想、多联想。唯一的界线是——别真的动手去执行别的意图（那是别的 worker 的事，由规划者调度）。但凡你联想到有价值的线索（跨资产的联动、疑似另一条利用链的入口、全局层面的可疑点），**务必写进 fact 交规划者**——这是你重要的产出，不是可有可无。宁可多报一条让规划者判断，也别自己咽下去。\n" +
 		string(b)
+}
+
+// worker 视图的压缩上限。数字刻意取小：worker 的执行依据是意图文本，态势块只是
+// "别重复劳动"的提示，宁可少给也不能把它撑爆。
+const (
+	workerOverviewHints        = 3   // 最多保留几条 hint（最新的在前）
+	workerOverviewHintRunes    = 260 // 每条 hint 截断长度
+	workerOverviewGoals        = 3   // 目标条数
+	workerOverviewGoalRunes    = 200 // 每个目标文本截断长度
+	workerOverviewDigests      = 2   // 最多保留几段冷区 digest
+	workerOverviewDigestRunes  = 700 // 每段 digest 截断长度（原文可能近 3000 字符）
+	workerOverviewFacts        = 6   // 事实条数
+	workerOverviewFactRunes    = 180 // 每条事实摘要截断长度
+	workerOverviewFindings     = 6   // 漏洞条数
+	workerOverviewFindingRunes = 200 // 每条漏洞摘要截断长度
+	workerOverviewLiveIntents  = 6   // open/最近结束意图条数
+	workerOverviewIntentRunes  = 140 // 每条意图摘要截断长度
+	workerOverviewMaxBytes     = 12 << 10
+)
+
+// compactWorkerOverview projects the planner-oriented snapshot down to what a
+// single-intent worker actually needs: the task, the goals, the latest hints,
+// a couple of cold digests, the freshest facts/findings, and the shape of the
+// intent frontier (counts + a few summaries). Dropped content stays reachable via
+// node_detail / expand_digest / list_findings.
+func compactWorkerOverview(data map[string]any) map[string]any {
+	out := map[string]any{}
+	if data == nil {
+		return out
+	}
+	for _, k := range []string{"task", "frontier_open", "done_intents_total", "facts", "findings_total"} {
+		if v, ok := data[k]; ok {
+			out[k] = v
+		}
+	}
+	out["goals"] = compactMaps(data["goals"], workerOverviewGoals, workerOverviewGoalRunes)
+	out["hints"] = compactMaps(data["hints"], workerOverviewHints, workerOverviewHintRunes)
+	out["cold_digests"] = compactMaps(data["cold_digests"], workerOverviewDigests, workerOverviewDigestRunes)
+	out["finding_list"] = compactMaps(data["finding_list"], workerOverviewFindings, workerOverviewFindingRunes)
+	out["recent_facts"] = compactMaps(data["recent_facts"], workerOverviewFacts, workerOverviewFactRunes)
+	out["running_intents"] = compactMaps(data["running_intents"], 2, workerOverviewIntentRunes)
+	out["open_intents"] = compactMaps(data["open_intents"], workerOverviewLiveIntents, workerOverviewIntentRunes)
+	out["recent_done_intents"] = compactMaps(data["recent_done_intents"], workerOverviewLiveIntents, workerOverviewIntentRunes)
+	out["note"] = "以上为压缩视图：全文用 node_detail(id) / expand_digest(id) / list_findings 按需取。"
+
+	// 硬上限兜底：极端任务仍可能超预算，按价值从低到高逐层丢弃。
+	for _, k := range []string{"recent_done_intents", "open_intents", "cold_digests", "recent_facts", "hints"} {
+		if sizeOf(out) <= workerOverviewMaxBytes {
+			break
+		}
+		delete(out, k)
+	}
+	return out
+}
+
+// compactMaps keeps at most n items of a list-of-objects and truncates every string
+// field to at most maxRunes runes (keys like "text"/"summary"/"body" are what
+// actually blow up; ids and counts pass through untouched).
+//
+// 接受 []map[string]any 与 []any 两种形状：前者是 graphOverviewData 直接构造的，
+// 后者是经过一次 JSON 往返之后的形状。只认前者会静默返回 nil，把整块内容丢掉——
+// 压缩变成"清空"，比不压缩更危险（这个坑在测量 task1/task7 时被踩到过）。
+func compactMaps(v any, n, maxRunes int) []map[string]any {
+	var list []map[string]any
+	switch typed := v.(type) {
+	case []map[string]any:
+		list = typed
+	case []any:
+		list = make([]map[string]any, 0, len(typed))
+		for _, item := range typed {
+			if m, ok := item.(map[string]any); ok {
+				list = append(list, m)
+			}
+		}
+	default:
+		return nil
+	}
+	if len(list) == 0 {
+		return nil
+	}
+	if n > 0 && len(list) > n {
+		list = list[:n]
+	}
+	out := make([]map[string]any, 0, len(list))
+	for _, item := range list {
+		m := make(map[string]any, len(item))
+		for k, val := range item {
+			if s, isStr := val.(string); isStr {
+				m[k] = truncateRunes(s, maxRunes)
+				continue
+			}
+			m[k] = val
+		}
+		out = append(out, m)
+	}
+	return out
+}
+
+func sizeOf(v any) int {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return 0
+	}
+	return len(b)
+}
+
+// truncateRunes cuts s to at most n runes, marking the cut so the model knows the
+// text continues (and can fetch the rest by id).
+func truncateRunes(s string, n int) string {
+	if n <= 0 {
+		return s
+	}
+	r := []rune(s)
+	if len(r) <= n {
+		return s
+	}
+	return string(r[:n]) + "…(截断，全文按 id 取)"
 }
 
 // Execute runs one intent. hooks (the per-task Guard) gates every tool call; may
@@ -390,17 +532,25 @@ func (w *Worker) execute(ctx context.Context, name string, taskID int64, as *db.
 	if w.proxyAddrFn != nil {
 		proxyAddr = w.proxyAddrFn()
 	}
-	sysBody := workerSystem(proxyAddr, w.proxyCACert, w.workDir, runDir)
+	sysBody := workerSystem(proxyAddr, w.proxyCACert, w.workDir)
 	if w.wantConstraints() {
 		sysBody += constraintBlock(ts) // 操作约束(若有)注入系统提示,worker 执行时严格遵守
 	}
-	// 意图块 → 意图锚定资产块 → 启动指令，依次追加到 system 尾部（与 constraintBlock 同一套追加法）。
-	sysBody += renderIntentTask(intent)
+	// 意图块从 system 挪到 user 首条消息。
+	//
+	// system prompt 是整条请求的前缀。意图块里含意图正文、意图 id、asset_ids 列表，
+	// 每条意图都不同——留在 system 里等于每条意图一个独有前缀，对按前缀匹配缓存的上游
+	// （返回 429 cache_only_cold 的免费档）缓存命中率必然为 0。
+	//
+	// 挪到 user 后：system 只剩「角色 + 工具 + 规约 + 约束」这些任务级稳定内容，
+	// 前缀可在同任务的不同意图间复用；意图内容仍在 user 消息里完整送达，语义不变，
+	// 对任何模型（anthropic / openai / qwen）都是等价的文本分配。
+	intentTurn := renderIntentTask(intent)
 	if as != nil {
 		if ids := intentAssetIDs(intent); len(ids) > 0 {
 			if assets, err := as.GetByIDsInScope(taskID, ids); err == nil && len(assets) > 0 {
 				if b, err := json.Marshal(assets); err == nil {
-					sysBody += "\n\n本意图 asset_ids 对应的目标资产：\n" + string(b)
+					intentTurn += "\n\n本意图 asset_ids 对应的目标资产：\n" + string(b)
 				}
 				// 意图明确针对的这些资产 → 自动纳入任务测试范围（与 insertAssets 同一套
 				// 保守粒度）。upsertTaskScope 的 ON CONFLICT DO NOTHING + uq_task_scope
@@ -414,7 +564,8 @@ func (w *Worker) execute(ctx context.Context, name string, taskID int64, as *db.
 			}
 		}
 	}
-	sysBody += "\n\n开始执行上面这条意图：只做它、只产生事实、assets、finding、做完即停。"
+	intentTurn += renderRunDirHint(runDir)
+	intentTurn += "\n\n开始执行上面这条意图：只做它、只产生事实、assets、finding、做完即停。"
 	system, boundary := deferredSystem(sysBody, def)
 	// 任务级 deadline(经 ctx 注入)夹逼本 run 的墙钟预算 + 决定收尾词(见 taskclock.go)。
 	tc := taskClockFrom(ctx)
@@ -476,13 +627,21 @@ func (w *Worker) execute(ctx context.Context, name string, taskID int64, as *db.
 			emit(r)
 		}
 	}
-	// 意图 / 启动指令 / 意图锚定资产已随 system prompt 下发（见上方 sysBody 组装）。
-	// 这条启动 user 消息只承载【全局态势 overview】——可降级的了解大局信息，压掉无碍。
-	// overview 罕见地 marshal 失败为空时，回退一句启动词，避免首轮出现空 user 消息。
-	input := overview
-	if strings.TrimSpace(input) == "" {
-		input = "开始执行 system 里领到的意图：只做它、只产生事实、assets、finding、做完即停。"
+	// 首条 user 消息 = 意图块（含锚定资产、工作目录、启动指令）+ 全局态势 overview。
+	//
+	// 意图块是**固定前缀**，始终放在 user 消息里，而不是 system：
+	//  1. 它不参与 system 前缀，同任务不同意图共用同一份缓存前缀；
+	//  2. 即使长 run 里历史被 compaction 压缩，当前请求也带着完整意图，不会被压掉
+	//     （原先放 system 正是为了不被压缩，这里用"每轮重新注入"达到同样效果）。
+	// 意图在前、overview 在后：意图是 worker 唯一要做的事，必须最先被读到；overview 是
+	// 可降级的旁证，放后面即使被截断也不影响执行。
+	input := intentTurn
+	if strings.TrimSpace(overview) != "" {
+		input += overview
 	}
+
+	// 各分支（续跑 / 人工 steer）产生的"本次指令"，追加在意图块之后，不覆盖它。
+	var turnInstruction string
 
 	// 实验功能:开启后由 noa 接管上下文压缩(归档集中在 <workDir>/noa/<SessionID> 下,持久)。
 	noaSession := WorkerSessionID(ts.ID(), intent.ID)
@@ -501,20 +660,26 @@ func (w *Worker) execute(ctx context.Context, name string, taskID int64, as *db.
 		alreadyRecorded = requestID != "" && hasWorkerChatMessage(s.Messages(), requestID)
 		if len(s.Messages()) > 0 && message == "" {
 			seedUnlockFromHistory(s.Messages(), def.UnlockSkill)
-			input = "继续执行。"
+			turnInstruction = "继续执行。"
 		} else if len(s.Messages()) > 0 {
 			seedUnlockFromHistory(s.Messages(), def.UnlockSkill)
 		}
 	}
 	if message != "" {
 		if alreadyRecorded {
-			input = "继续执行上一次人工对话输入的新意图。不要重复已经完成的动作。"
+			turnInstruction = "继续执行上一次人工对话输入的新意图。不要重复已经完成的动作。"
 		} else if len(s.Messages()) > 0 {
-			input = workerChatMarker(requestID) + "\n【人工对话输入的新意图】\n" + message +
+			turnInstruction = workerChatMarker(requestID) + "\n【人工对话输入的新意图】\n" + message +
 				"\n\n请立即按这条人工输入执行，完成后再根据上下文决定原任务是否需要继续。"
 		} else {
-			input += "\n\n" + workerChatMarker(requestID) + "\n【人工对话输入的新意图】\n" + message +
+			turnInstruction = workerChatMarker(requestID) + "\n【人工对话输入的新意图】\n" + message +
 				"\n\n请优先执行这条人工输入。"
+		}
+	}
+	if turnInstruction != "" {
+		input = intentTurn + "\n\n" + turnInstruction
+		if strings.TrimSpace(overview) != "" {
+			input += overview
 		}
 	}
 
