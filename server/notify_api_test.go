@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -15,16 +16,13 @@ import (
 
 	"github.com/Autumn-27/artex/db"
 	"github.com/Autumn-27/artex/notify"
+	"github.com/google/uuid"
 )
 
 // 本文件覆盖推送功能的端到端行为：漏洞落库 → 事件 → 分派 → 真发 HTTP。
 //
-// 一个安全上的注意点：这些用例**不调用全局的 Notifier.step()**，只对自己创建的
-// 渠道调用 stepRealtime/stepDigest。原因是 step() 会遍历库里所有启用渠道——
-// 在一个已配好真实钉钉/企微机器人的开发库上跑测试，全局 step 会把测试期间
-// 产生的漏洞真推到那些群里。逐渠道调用把影响面严格限制在测试自造的假接收端上。
-//
-// 清理：用例结束时删掉本用例产生的事件（级联删投递）与渠道，不给真实渠道留积压。
+// 每个用例使用独立的临时数据库，并只对自己创建的渠道调用
+// stepRealtime/stepDigest，HTTP 请求由本地测试接收端处理。
 //
 // 断言口径：stepRealtime/stepDigest 不返回值、内部记日志，因此这里断言的是
 // **可观测的外部行为**（假接收端收到了什么、投递行落到什么状态），而不是函数的
@@ -39,8 +37,6 @@ type notifyFixture struct {
 	// 自建的 task/exploration：用例把漏洞记到这里，与其它用例的数据隔离。
 	taskID int64
 	expID  int64
-	// cleanupMark 之后产生的事件在清理时一并删除。
-	cleanupMark int64
 }
 
 func newNotifyFixture(t *testing.T) *notifyFixture {
@@ -62,34 +58,15 @@ func newNotifyFixture(t *testing.T) *notifyFixture {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { pg.Exec(`DELETE FROM tasks WHERE id=$1`, taskID) })
-
-	var mark int64
-	if err := pg.QueryRow(`SELECT COALESCE(max(id),0) FROM notification_events`).Scan(&mark); err != nil {
-		t.Fatal(err)
-	}
-	// 让装置自成闭环：把建 fixture 之前就存在的事件一次性标记为已分派。
-	//
-	// 为什么必须做：FanOutPendingEvents 是**全局**的，会把库里所有未分派事件
-	// 展开到所有匹配渠道上。而共享装置 trafficEvidenceServer 自己就会记一条漏洞
-	// （正是它返回的那个初始 finding），其它用例也可能有残留。不隔离的话，
-	// 这些杂散事件会被分派到本用例的渠道上，让「应有 N 条投递」这类断言
-	// 时对时错——而且错法取决于用例执行顺序，比直接失败更难查。
-	if _, err := pg.Exec(`UPDATE notification_events SET fanned_out = true WHERE id <= $1 AND NOT fanned_out`, mark); err != nil {
+	// 跳过 trafficEvidenceServer 初始化时创建的证据样例通知。
+	if _, err := pg.Exec(`UPDATE notification_events SET fanned_out = true WHERE NOT fanned_out`); err != nil {
 		t.Fatal(err)
 	}
 
-	f := &notifyFixture{s: s, pg: pg, request: request, n: newNotifier(s), taskID: taskID, expID: task.ExpID, cleanupMark: mark}
-	t.Cleanup(func() {
-		if _, err := pg.Exec(`DELETE FROM notification_events WHERE id > $1`, f.cleanupMark); err != nil {
-			t.Logf("清理通知事件失败: %v", err)
-		}
-	})
-	// 总开关必须是开的（其它用例可能关过它）。
 	if err := pg.SetBool(settingNotifyEnabled, true); err != nil {
 		t.Fatal(err)
 	}
-	return f
+	return &notifyFixture{s: s, pg: pg, request: request, n: newNotifier(s), taskID: taskID, expID: task.ExpID}
 }
 
 // record 走真实的证据写入路径落一条漏洞，返回 finding id。
@@ -442,6 +419,45 @@ func TestNotifyDigestBatchesMultipleFindingsIntoOneMessage(t *testing.T) {
 	}
 	if total != 3 || distinct != 1 {
 		t.Fatalf("三条投递应共享一个 batch_id，得到 distinct=%d total=%d", distinct, total)
+	}
+}
+
+func TestNotifyFixtureDoesNotLeaveFindingsInConfiguredDatabase(t *testing.T) {
+	base, _, err := db.DSN()
+	if err != nil {
+		t.Skip("PostgreSQL configuration is required for notification integration tests")
+	}
+	pg, err := sql.Open("pgx", base)
+	if err != nil {
+		t.Fatal("could not open the configured PostgreSQL connection")
+	}
+	defer pg.Close()
+
+	name := "notification fixture " + uuid.NewString()
+	recorded := false
+	if !t.Run("record finding", func(t *testing.T) {
+		newNotifyFixture(t).record(t, name, "critical")
+		recorded = true
+	}) {
+		return
+	}
+	if !recorded {
+		t.Skip("PostgreSQL fixture unavailable")
+	}
+
+	var hasFindings bool
+	if err := pg.QueryRowContext(t.Context(), `SELECT to_regclass('findings') IS NOT NULL`).Scan(&hasFindings); err != nil {
+		t.Fatal(err)
+	}
+	if !hasFindings {
+		return // a previously unused database stays uninitialized
+	}
+	var count int
+	if err := pg.QueryRowContext(t.Context(), `SELECT count(*) FROM findings WHERE name=$1 AND worker='test'`, name).Scan(&count); err != nil {
+		t.Fatal(err)
+	}
+	if count != 0 {
+		t.Fatalf("notification fixture left %d findings in the configured database", count)
 	}
 }
 

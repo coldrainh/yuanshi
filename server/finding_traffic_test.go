@@ -18,10 +18,19 @@ import (
 	"github.com/Autumn-27/artex/agent"
 	"github.com/Autumn-27/artex/db"
 	"github.com/Autumn-27/artex/traffic"
+	"github.com/google/uuid"
 )
 
 func trafficEvidenceServer(t *testing.T) (*Server, *db.RecordedFinding, func(string, string, string) *httptest.ResponseRecorder) {
 	t.Helper()
+	base, _, err := db.DSN()
+	if err != nil {
+		t.Skip("PostgreSQL configuration is required for evidence integration tests")
+	}
+	// Evidence fixtures write findings and notification events that can outlive
+	// their tasks. Use a fresh database before starting the test server.
+	name := "artex_evidence_test_" + strings.ReplaceAll(uuid.NewString(), "-", "")
+	t.Setenv("ARTEX_PG_DSN", scratchDSN(t, base, name))
 	m, err := NewManager(t.TempDir(), "")
 	if err != nil {
 		t.Fatal(err)
@@ -36,7 +45,6 @@ func trafficEvidenceServer(t *testing.T) (*Server, *db.RecordedFinding, func(str
 		t.Fatal(err)
 	}
 	tid, _ := strconv.ParseInt(task.ID, 10, 64)
-	t.Cleanup(func() { m.pg.Exec(`DELETE FROM task_archives WHERE task_id=$1`, tid); m.pg.DeleteTask(tid) })
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 	s := New(ctx, m, t.TempDir(), t.TempDir(), t.TempDir())

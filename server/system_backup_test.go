@@ -3,40 +3,55 @@ package server
 import (
 	"bytes"
 	"context"
-	"database/sql"
 	"encoding/json"
 	"fmt"
-	pgdb "github.com/Autumn-27/artex/db"
 	"io"
 	"net/http/httptest"
-	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 	"time"
+
+	pgdb "github.com/Autumn-27/artex/db"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/stdlib"
 )
 
-// scratchDSN points the configured server at a fresh database that is dropped
-// when the test ends, so restores never truncate the shared development DB.
+// scratchDSN creates a test-owned database on the configured PostgreSQL instance.
+// The returned DSN is registered in this test process and released on cleanup.
 func scratchDSN(t *testing.T, base, name string) string {
 	t.Helper()
-	u, err := url.Parse(base)
+	config, err := pgx.ParseConfig(base)
 	if err != nil {
-		t.Skipf("unparseable DSN: %v", err)
+		t.Fatal("invalid PostgreSQL configuration for scratch database")
 	}
-	u.Path = "/" + name
-	admin := *u
-	admin.Path = "/postgres"
+	adminConfig := config.Copy()
+	adminConfig.Database = "postgres"
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+	admin, err := pgx.ConnectConfig(ctx, adminConfig)
+	if err != nil {
+		t.Skip("PostgreSQL maintenance database unavailable")
+	}
+	t.Cleanup(func() { _ = admin.Close(context.Background()) })
+
+	identifier := pgx.Identifier{name}.Sanitize()
+	if _, err := admin.Exec(ctx, "CREATE DATABASE "+identifier+" TEMPLATE template0"); err != nil {
+		t.Fatalf("create scratch database: %v", err)
+	}
 	t.Cleanup(func() {
-		conn, err := sql.Open("pgx", admin.String())
-		if err != nil {
-			return
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		if _, err := admin.Exec(ctx, "DROP DATABASE "+identifier+" WITH (FORCE)"); err != nil {
+			t.Errorf("drop scratch database: %v", err)
 		}
-		defer conn.Close()
-		_, _ = conn.Exec(`DROP DATABASE IF EXISTS "` + name + `" WITH (FORCE)`)
 	})
-	return u.String()
+	config.Database = name
+	delete(config.RuntimeParams, "search_path")
+	dsn := stdlib.RegisterConnConfig(config)
+	t.Cleanup(func() { stdlib.UnregisterConnConfig(dsn) })
+	return dsn
 }
 
 func writeTestFile(t *testing.T, path, body string) {
