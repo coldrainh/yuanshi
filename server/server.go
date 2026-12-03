@@ -2098,6 +2098,11 @@ func (s *Server) getTask(w http.ResponseWriter, r *http.Request) {
 	dto.WorkerActualCount, dto.WorkerTargetCount = s.engine.WorkerCounts(t)
 	archiveBlockers, _ := s.m.PG().TaskArchiveBlockers()
 	applyTaskArchiveBlocker(&dto, archiveBlockers)
+	// token / goal / finding 聚合：列表接口一直是填的，详情接口此前漏了，
+	// 于是详情页拿到的 tokens 恒为全 0。用与列表同一份 TaskMetrics 口径补齐。
+	if m, err := s.m.PG().TaskMetrics(t.ID); err == nil {
+		dto.Tokens = tokenTotalDTO(m.Tokens)
+	}
 	writeJSON(w, 200, dto)
 }
 

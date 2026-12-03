@@ -1306,6 +1306,84 @@ type TaskListMetrics struct {
 	Findings       FindingSeverityCounts // findings 表里该任务的漏洞数（按严重度分档）
 }
 
+// TaskMetrics returns the same aggregates for ONE task. TaskListMetricsAll scans
+// every live task, which is the right shape for the task list but wrong for a
+// detail page: it makes a single-task read cost grow with the number of tasks.
+//
+// 刻意与 TaskListMetricsAll 使用同一套 LATERAL 子查询与同一份 TaskListMetrics
+// 结构：两处展示的是同一个「本任务 token 总量」，若各自写一份聚合，迟早会在
+// 口径上分叉（历史上 detail 侧就是干脆没填，导致详情页 token 恒为 0）。
+func (d *DB) TaskMetrics(taskID string) (TaskListMetrics, error) {
+	var m TaskListMetrics
+	err := d.QueryRow(`
+		SELECT COALESCE(token_metrics.input_tokens,0),
+		       COALESCE(token_metrics.output_tokens,0),
+		       COALESCE(token_metrics.cache_read_tokens,0),
+		       COALESCE(token_metrics.cache_write_tokens,0),
+		       COALESCE(latest_activity.created_at,0),
+		       COALESCE(goal_metrics.total,0),
+		       COALESCE(goal_metrics.met,0),
+		       COALESCE(intent_metrics.running,0),
+		       COALESCE(finding_metrics.critical,0),
+		       COALESCE(finding_metrics.high,0),
+		       COALESCE(finding_metrics.medium,0),
+		       COALESCE(finding_metrics.low,0)
+		FROM tasks task
+		LEFT JOIN LATERAL (
+			SELECT SUM(input_tokens) AS input_tokens,
+			       SUM(output_tokens) AS output_tokens,
+			       SUM(cache_read_tokens) AS cache_read_tokens,
+			       SUM(cache_write_tokens) AS cache_write_tokens
+			FROM activity
+			WHERE exploration_id=task.exploration_id AND kind='result'
+		) token_metrics ON true
+		LEFT JOIN LATERAL (
+			SELECT EXTRACT(EPOCH FROM created_at)::bigint AS created_at
+			FROM activity
+			WHERE exploration_id=task.exploration_id
+			ORDER BY created_at DESC
+			LIMIT 1
+		) latest_activity ON true
+		LEFT JOIN LATERAL (
+			SELECT COUNT(*) AS total,
+			       COUNT(*) FILTER (WHERE state='met') AS met
+			FROM exploration_nodes
+			WHERE exploration_id=task.exploration_id AND kind='goal'
+		) goal_metrics ON true
+		LEFT JOIN LATERAL (
+			SELECT COUNT(*) AS running
+			FROM exploration_nodes
+			WHERE exploration_id=task.exploration_id AND kind='intent' AND state='running'
+		) intent_metrics ON true
+		LEFT JOIN LATERAL (
+			SELECT COUNT(*) FILTER (WHERE severity='critical') AS critical,
+			       COUNT(*) FILTER (WHERE severity='high')     AS high,
+			       COUNT(*) FILTER (WHERE severity='medium')   AS medium,
+			       COUNT(*) FILTER (WHERE severity='low')      AS low
+			FROM findings
+			WHERE task_id=task.id
+		) finding_metrics ON true
+		WHERE task.id::text=$1 AND task.deleted_at IS NULL`, taskID).
+		Scan(
+			&m.Tokens.InputTokens,
+			&m.Tokens.OutputTokens,
+			&m.Tokens.CacheReadTokens,
+			&m.Tokens.CacheWriteTokens,
+			&m.LastActivity,
+			&m.Goals.Total,
+			&m.Goals.Met,
+			&m.RunningIntents,
+			&m.Findings.Critical,
+			&m.Findings.High,
+			&m.Findings.Medium,
+			&m.Findings.Low,
+		)
+	if err != nil {
+		return TaskListMetrics{}, err
+	}
+	return m, nil
+}
+
 // TaskListMetricsAll returns list aggregates for every live task in one query.
 // The lateral lookups use the per-exploration indexes instead of grouping the
 // complete activity history on every poll.
