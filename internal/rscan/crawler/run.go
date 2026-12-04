@@ -11,10 +11,10 @@ import (
 	"sync"
 	"time"
 
-	"github.com/Autumn-27/artex/internal/rscan/config"
-	"github.com/Autumn-27/artex/internal/rscan/httpx"
-	"github.com/Autumn-27/artex/internal/rscan/model"
-	"github.com/Autumn-27/artex/internal/rscan/report"
+	"github.com/coldrainh/yuanshi/internal/rscan/config"
+	"github.com/coldrainh/yuanshi/internal/rscan/httpx"
+	"github.com/coldrainh/yuanshi/internal/rscan/model"
+	"github.com/coldrainh/yuanshi/internal/rscan/report"
 )
 
 // 可尝试注入的请求头。这些头在错误页、日志回显页里经常被原样打印出来。

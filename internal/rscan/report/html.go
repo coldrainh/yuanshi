@@ -4,7 +4,7 @@ import (
 	"html/template"
 	"os"
 
-	"github.com/Autumn-27/artex/internal/rscan/model"
+	"github.com/coldrainh/yuanshi/internal/rscan/model"
 )
 
 // WriteHTML 输出自包含的 HTML 报告, 单文件即可分发给研发团队。

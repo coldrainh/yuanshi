@@ -3,7 +3,7 @@ package scanner
 import (
 	"context"
 
-	"github.com/Autumn-27/artex/internal/rscan/model"
+	"github.com/coldrainh/yuanshi/internal/rscan/model"
 )
 
 // 提前阶段的原型链污染 / 模板注入探测。

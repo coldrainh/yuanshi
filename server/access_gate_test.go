@@ -41,7 +41,7 @@ func TestAccessTokenGateRejectsWithoutToken(t *testing.T) {
 			t.Fatalf("%s: leaked WWW-Authenticate %q", path, hdr)
 		}
 		for k := range w.Header() {
-			if strings.HasPrefix(strings.ToLower(k), "x-artex-") {
+			if strings.HasPrefix(strings.ToLower(k), "x-yuanshi-") {
 				t.Fatalf("%s: leaked fingerprint header %q", path, k)
 			}
 		}

@@ -4,7 +4,7 @@ import (
 	"net/url"
 	"strings"
 
-	"github.com/Autumn-27/artex/internal/rscan/httpx"
+	"github.com/coldrainh/yuanshi/internal/rscan/httpx"
 )
 
 // 非 HTML 响应的挖掘。

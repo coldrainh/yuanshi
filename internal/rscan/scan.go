@@ -19,13 +19,13 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Autumn-27/artex/internal/rscan/config"
-	"github.com/Autumn-27/artex/internal/rscan/crawler"
-	"github.com/Autumn-27/artex/internal/rscan/httpx"
-	"github.com/Autumn-27/artex/internal/rscan/model"
-	"github.com/Autumn-27/artex/internal/rscan/report"
-	"github.com/Autumn-27/artex/internal/rscan/scanner"
-	"github.com/Autumn-27/artex/internal/rscan/verify"
+	"github.com/coldrainh/yuanshi/internal/rscan/config"
+	"github.com/coldrainh/yuanshi/internal/rscan/crawler"
+	"github.com/coldrainh/yuanshi/internal/rscan/httpx"
+	"github.com/coldrainh/yuanshi/internal/rscan/model"
+	"github.com/coldrainh/yuanshi/internal/rscan/report"
+	"github.com/coldrainh/yuanshi/internal/rscan/scanner"
+	"github.com/coldrainh/yuanshi/internal/rscan/verify"
 )
 
 // Options 是一次 XSS 扫描的配置，由 xss_scan 工具从 agent 参数构造。

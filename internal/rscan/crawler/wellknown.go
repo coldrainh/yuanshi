@@ -17,7 +17,7 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/Autumn-27/artex/internal/rscan/model"
+	"github.com/coldrainh/yuanshi/internal/rscan/model"
 )
 
 // sitemapLocRe 从 sitemap 里取出地址。

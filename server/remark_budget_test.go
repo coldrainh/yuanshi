@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Autumn-27/artex/db"
+	"github.com/coldrainh/yuanshi/db"
 )
 
 // 赏金任务的备注要过 normalizeRemark（上限 db.MaxTaskRemarkRunes），而截断时会追加

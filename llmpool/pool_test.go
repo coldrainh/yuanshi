@@ -408,19 +408,19 @@ func TestSameModelRetryIsPaced(t *testing.T) {
 }
 
 func TestSameModelDelayEnv(t *testing.T) {
-	t.Setenv("ARTEX_LLM_SAME_MODEL_RETRY_MS", "")
+	t.Setenv("YUANSHI_LLM_SAME_MODEL_RETRY_MS", "")
 	if got := sameModelRetryDelay(); got != defaultSameModelRetryDelay {
 		t.Fatalf("empty env → default, got %s", got)
 	}
-	t.Setenv("ARTEX_LLM_SAME_MODEL_RETRY_MS", "0")
+	t.Setenv("YUANSHI_LLM_SAME_MODEL_RETRY_MS", "0")
 	if got := sameModelRetryDelay(); got != 0 {
 		t.Fatalf("0 → disabled, got %s", got)
 	}
-	t.Setenv("ARTEX_LLM_SAME_MODEL_RETRY_MS", "90000")
+	t.Setenv("YUANSHI_LLM_SAME_MODEL_RETRY_MS", "90000")
 	if got := sameModelRetryDelay(); got != time.Minute {
 		t.Fatalf("oversized env 应封顶 1m, got %s", got)
 	}
-	t.Setenv("ARTEX_LLM_SAME_MODEL_RETRY_MS", "bogus")
+	t.Setenv("YUANSHI_LLM_SAME_MODEL_RETRY_MS", "bogus")
 	if got := sameModelRetryDelay(); got != defaultSameModelRetryDelay {
 		t.Fatalf("非法值应回落默认, got %s", got)
 	}

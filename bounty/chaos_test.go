@@ -4,7 +4,7 @@ import (
 	"net/http"
 	"testing"
 
-	"github.com/Autumn-27/artex/db"
+	"github.com/coldrainh/yuanshi/db"
 )
 
 func TestChaosCatalogReadsPaidProgramMetadata(t *testing.T) {

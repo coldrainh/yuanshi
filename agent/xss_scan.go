@@ -14,10 +14,10 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/Autumn-27/artex/db"
-	"github.com/Autumn-27/artex/internal/rscan"
-	"github.com/Autumn-27/artex/internal/rscan/model"
-	"github.com/Autumn-27/artex/internal/rscan/scanner"
+	"github.com/coldrainh/yuanshi/db"
+	"github.com/coldrainh/yuanshi/internal/rscan"
+	"github.com/coldrainh/yuanshi/internal/rscan/model"
+	"github.com/coldrainh/yuanshi/internal/rscan/scanner"
 	actool "github.com/Autumn-27/norma/tool"
 )
 
@@ -35,8 +35,8 @@ import (
 //     不按 deadline 收缩预算，扫描永远死在"抓取阶段吃光时间、侦察一条没跑"，
 //     表现就是稳定的 0 命中。
 //
-// 三者都可用环境变量覆盖：ARTEX_XSS_SCAN_MAX_TARGETS、
-// ARTEX_XSS_SCAN_TIMEOUT_SECONDS（0=不限）、ARTEX_XSS_SCAN_RATE。
+// 三者都可用环境变量覆盖：YUANSHI_XSS_SCAN_MAX_TARGETS、
+// YUANSHI_XSS_SCAN_TIMEOUT_SECONDS（0=不限）、YUANSHI_XSS_SCAN_RATE。
 const (
 	defaultXSSScanMaxTargets = 5
 	defaultXSSScanTimeout    = 8 * time.Minute
@@ -59,7 +59,7 @@ const (
 )
 
 func xssScanMaxTargets() int {
-	raw := strings.TrimSpace(os.Getenv("ARTEX_XSS_SCAN_MAX_TARGETS"))
+	raw := strings.TrimSpace(os.Getenv("YUANSHI_XSS_SCAN_MAX_TARGETS"))
 	if raw == "" {
 		return defaultXSSScanMaxTargets
 	}
@@ -74,7 +74,7 @@ func xssScanMaxTargets() int {
 }
 
 func xssScanTimeout() time.Duration {
-	raw := strings.TrimSpace(os.Getenv("ARTEX_XSS_SCAN_TIMEOUT_SECONDS"))
+	raw := strings.TrimSpace(os.Getenv("YUANSHI_XSS_SCAN_TIMEOUT_SECONDS"))
 	if raw == "" {
 		return defaultXSSScanTimeout
 	}
@@ -91,7 +91,7 @@ func xssScanTimeout() time.Duration {
 
 // xssScanRate 是每秒请求数上限；返回 0 表示不限速。
 func xssScanRate() float64 {
-	raw := strings.TrimSpace(os.Getenv("ARTEX_XSS_SCAN_RATE"))
+	raw := strings.TrimSpace(os.Getenv("YUANSHI_XSS_SCAN_RATE"))
 	if raw == "" {
 		return defaultXSSScanRate
 	}
@@ -194,7 +194,7 @@ func (s *xssSink) Log(format string, args ...any) {
 }
 
 func (s *xssSink) Verbose(format string, args ...any) {
-	if os.Getenv("ARTEX_XSS_SCAN_VERBOSE") == "" {
+	if os.Getenv("YUANSHI_XSS_SCAN_VERBOSE") == "" {
 		return
 	}
 	log.Printf("[xss_scan:v] "+format, args...)

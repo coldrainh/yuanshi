@@ -9,7 +9,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/Autumn-27/artex/internal/rscan/model"
+	"github.com/coldrainh/yuanshi/internal/rscan/model"
 )
 
 // inject 把给定值写入注入点, 返回一个可直接发送的新请求。

@@ -8,9 +8,9 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/Autumn-27/artex/internal/rscan/crawler"
-	"github.com/Autumn-27/artex/internal/rscan/model"
-	"github.com/Autumn-27/artex/internal/rscan/verify"
+	"github.com/coldrainh/yuanshi/internal/rscan/crawler"
+	"github.com/coldrainh/yuanshi/internal/rscan/model"
+	"github.com/coldrainh/yuanshi/internal/rscan/verify"
 )
 
 // 并行 DOM 模式 (--parallel-dom)。

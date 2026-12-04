@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Autumn-27/artex/internal/rscan/model"
-	"github.com/Autumn-27/artex/internal/rscan/testapp"
+	"github.com/coldrainh/yuanshi/internal/rscan/model"
+	"github.com/coldrainh/yuanshi/internal/rscan/testapp"
 )
 
 // TestScanAgainstFixture 用 rscan 自带的完整靶场做端到端验证：从首页爬取，

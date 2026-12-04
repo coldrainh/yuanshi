@@ -6,7 +6,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/Autumn-27/artex/internal/rscan/model"
+	"github.com/coldrainh/yuanshi/internal/rscan/model"
 )
 
 // specials 是决定 payload 可行性的关键字符集。

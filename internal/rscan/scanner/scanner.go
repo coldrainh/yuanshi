@@ -8,12 +8,12 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/Autumn-27/artex/internal/rscan/config"
-	"github.com/Autumn-27/artex/internal/rscan/detect"
-	"github.com/Autumn-27/artex/internal/rscan/httpx"
-	"github.com/Autumn-27/artex/internal/rscan/model"
-	"github.com/Autumn-27/artex/internal/rscan/payload"
-	"github.com/Autumn-27/artex/internal/rscan/verify"
+	"github.com/coldrainh/yuanshi/internal/rscan/config"
+	"github.com/coldrainh/yuanshi/internal/rscan/detect"
+	"github.com/coldrainh/yuanshi/internal/rscan/httpx"
+	"github.com/coldrainh/yuanshi/internal/rscan/model"
+	"github.com/coldrainh/yuanshi/internal/rscan/payload"
+	"github.com/coldrainh/yuanshi/internal/rscan/verify"
 )
 
 // 单个反射落点最多尝试的 payload 条数。

@@ -4,9 +4,9 @@ import (
 	"context"
 	"strings"
 
-	"github.com/Autumn-27/artex/internal/rscan/detect"
-	"github.com/Autumn-27/artex/internal/rscan/model"
-	"github.com/Autumn-27/artex/internal/rscan/payload"
+	"github.com/coldrainh/yuanshi/internal/rscan/detect"
+	"github.com/coldrainh/yuanshi/internal/rscan/model"
+	"github.com/coldrainh/yuanshi/internal/rscan/payload"
 )
 
 // seqTail 接在被测序列后面, 让整支探针变成惰性的。

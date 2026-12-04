@@ -6,9 +6,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Autumn-27/artex/db"
-	"github.com/Autumn-27/artex/internal/rscan"
-	"github.com/Autumn-27/artex/internal/rscan/model"
+	"github.com/coldrainh/yuanshi/db"
+	"github.com/coldrainh/yuanshi/internal/rscan"
+	"github.com/coldrainh/yuanshi/internal/rscan/model"
 )
 
 func TestHostOfURL(t *testing.T) {
@@ -97,23 +97,23 @@ func TestXSSFindingMapping(t *testing.T) {
 
 // 单次目标数上限：默认 5，可环境变量覆盖，越界/非法值一律回落默认或封顶。
 func TestXSSScanMaxTargets(t *testing.T) {
-	t.Setenv("ARTEX_XSS_SCAN_MAX_TARGETS", "")
+	t.Setenv("YUANSHI_XSS_SCAN_MAX_TARGETS", "")
 	if got := xssScanMaxTargets(); got != defaultXSSScanMaxTargets {
 		t.Fatalf("空环境变量 → 默认 %d, got %d", defaultXSSScanMaxTargets, got)
 	}
-	t.Setenv("ARTEX_XSS_SCAN_MAX_TARGETS", "3")
+	t.Setenv("YUANSHI_XSS_SCAN_MAX_TARGETS", "3")
 	if got := xssScanMaxTargets(); got != 3 {
 		t.Fatalf("应采纳 3, got %d", got)
 	}
-	t.Setenv("ARTEX_XSS_SCAN_MAX_TARGETS", "0")
+	t.Setenv("YUANSHI_XSS_SCAN_MAX_TARGETS", "0")
 	if got := xssScanMaxTargets(); got != defaultXSSScanMaxTargets {
 		t.Fatalf("0 非法 → 默认, got %d", got)
 	}
-	t.Setenv("ARTEX_XSS_SCAN_MAX_TARGETS", "bogus")
+	t.Setenv("YUANSHI_XSS_SCAN_MAX_TARGETS", "bogus")
 	if got := xssScanMaxTargets(); got != defaultXSSScanMaxTargets {
 		t.Fatalf("非法值 → 默认, got %d", got)
 	}
-	t.Setenv("ARTEX_XSS_SCAN_MAX_TARGETS", "10000")
+	t.Setenv("YUANSHI_XSS_SCAN_MAX_TARGETS", "10000")
 	if got := xssScanMaxTargets(); got != maxXSSScanTargetsCap {
 		t.Fatalf("超大值应封顶 %d, got %d", maxXSSScanTargetsCap, got)
 	}
@@ -121,19 +121,19 @@ func TestXSSScanMaxTargets(t *testing.T) {
 
 // 单次扫描时限：默认 8 分钟，0 = 不限，超上限封顶 1 小时。
 func TestXSSScanTimeoutBudget(t *testing.T) {
-	t.Setenv("ARTEX_XSS_SCAN_TIMEOUT_SECONDS", "")
+	t.Setenv("YUANSHI_XSS_SCAN_TIMEOUT_SECONDS", "")
 	if got := xssScanTimeout(); got != defaultXSSScanTimeout {
 		t.Fatalf("空环境变量 → 默认 %s, got %s", defaultXSSScanTimeout, got)
 	}
-	t.Setenv("ARTEX_XSS_SCAN_TIMEOUT_SECONDS", "0")
+	t.Setenv("YUANSHI_XSS_SCAN_TIMEOUT_SECONDS", "0")
 	if got := xssScanTimeout(); got != 0 {
 		t.Fatalf("0 应表示不限时, got %s", got)
 	}
-	t.Setenv("ARTEX_XSS_SCAN_TIMEOUT_SECONDS", "60")
+	t.Setenv("YUANSHI_XSS_SCAN_TIMEOUT_SECONDS", "60")
 	if got := xssScanTimeout(); got != time.Minute {
 		t.Fatalf("60 秒, got %s", got)
 	}
-	t.Setenv("ARTEX_XSS_SCAN_TIMEOUT_SECONDS", "99999")
+	t.Setenv("YUANSHI_XSS_SCAN_TIMEOUT_SECONDS", "99999")
 	if got := xssScanTimeout(); got != maxXSSScanTimeoutCap {
 		t.Fatalf("超大值应封顶 %s, got %s", maxXSSScanTimeoutCap, got)
 	}
@@ -141,7 +141,7 @@ func TestXSSScanTimeoutBudget(t *testing.T) {
 
 // 超时必须被识别为"已超时"而不是"扫描失败"，否则已产出的发现会被一起丢掉。
 func TestRunScanWithBudgetReportsTimeout(t *testing.T) {
-	t.Setenv("ARTEX_XSS_SCAN_TIMEOUT_SECONDS", "1")
+	t.Setenv("YUANSHI_XSS_SCAN_TIMEOUT_SECONDS", "1")
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Millisecond)
 	defer cancel()
 	// 目标不可达 + 极短 budget：rscan 会提前返回，这里只验证返回语义不 panic 且能区分超时。

@@ -7,7 +7,7 @@ import (
 	"sync"
 	"sync/atomic"
 
-	"github.com/Autumn-27/artex/internal/rscan/httpx"
+	"github.com/coldrainh/yuanshi/internal/rscan/httpx"
 )
 
 // 限速 (HTTP 429, 或带 Retry-After 的 503) 在探测结论里的记法 (RL1L)。

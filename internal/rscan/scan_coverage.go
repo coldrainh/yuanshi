@@ -5,11 +5,11 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/Autumn-27/artex/internal/rscan/config"
-	"github.com/Autumn-27/artex/internal/rscan/crawler"
-	"github.com/Autumn-27/artex/internal/rscan/httpx"
-	"github.com/Autumn-27/artex/internal/rscan/report"
-	"github.com/Autumn-27/artex/internal/rscan/scanner"
+	"github.com/coldrainh/yuanshi/internal/rscan/config"
+	"github.com/coldrainh/yuanshi/internal/rscan/crawler"
+	"github.com/coldrainh/yuanshi/internal/rscan/httpx"
+	"github.com/coldrainh/yuanshi/internal/rscan/report"
+	"github.com/coldrainh/yuanshi/internal/rscan/scanner"
 )
 
 // 这一层只做"看见"和"说出来"，不参与任何放行或截断的决定：

@@ -6,9 +6,9 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/Autumn-27/artex/internal/rscan/crawler"
-	"github.com/Autumn-27/artex/internal/rscan/model"
-	"github.com/Autumn-27/artex/internal/rscan/verify"
+	"github.com/coldrainh/yuanshi/internal/rscan/crawler"
+	"github.com/coldrainh/yuanshi/internal/rscan/model"
+	"github.com/coldrainh/yuanshi/internal/rscan/verify"
 )
 
 // DOMTarget 是一个待做 DOM 检测的页面, 以及该页面上值得尝试的参数名。

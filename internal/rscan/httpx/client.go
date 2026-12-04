@@ -19,9 +19,9 @@ import (
 
 	"golang.org/x/time/rate"
 
-	"github.com/Autumn-27/artex/internal/rscan/block"
-	"github.com/Autumn-27/artex/internal/rscan/config"
-	"github.com/Autumn-27/artex/internal/rscan/model"
+	"github.com/coldrainh/yuanshi/internal/rscan/block"
+	"github.com/coldrainh/yuanshi/internal/rscan/config"
+	"github.com/coldrainh/yuanshi/internal/rscan/model"
 )
 
 // ErrBudgetExhausted 表示全局请求预算已用尽。

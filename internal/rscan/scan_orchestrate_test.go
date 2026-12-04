@@ -10,10 +10,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Autumn-27/artex/internal/rscan/httpx"
-	"github.com/Autumn-27/artex/internal/rscan/model"
-	"github.com/Autumn-27/artex/internal/rscan/scanner"
-	"github.com/Autumn-27/artex/internal/rscan/testapp"
+	"github.com/coldrainh/yuanshi/internal/rscan/httpx"
+	"github.com/coldrainh/yuanshi/internal/rscan/model"
+	"github.com/coldrainh/yuanshi/internal/rscan/scanner"
+	"github.com/coldrainh/yuanshi/internal/rscan/testapp"
 )
 
 // memSink 把引擎的过程信息与发现收进内存，用于断言编排层的行为。

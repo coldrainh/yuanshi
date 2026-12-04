@@ -18,7 +18,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Autumn-27/artex/internal/httpidentity"
+	"github.com/coldrainh/yuanshi/internal/httpidentity"
 	actool "github.com/Autumn-27/norma/tool"
 	"golang.org/x/net/html"
 )

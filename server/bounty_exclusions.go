@@ -8,8 +8,8 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/Autumn-27/artex/bounty"
-	"github.com/Autumn-27/artex/db"
+	"github.com/coldrainh/yuanshi/bounty"
+	"github.com/coldrainh/yuanshi/db"
 )
 
 type bountyExclusionsView struct {

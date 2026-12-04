@@ -27,15 +27,15 @@ update_docker(){
     || die "未检测到 docker / docker compose，请先用 ./install.sh 安装部署"
   [ -f .env ] || die "未找到 .env，请先运行 ./install.sh 完成首次部署"
 
-  # 可选：升级到指定版本 tag（不填则沿用 .env 中的 ARTEX_TAG，缺省为 latest）
+  # 可选：升级到指定版本 tag（不填则沿用 .env 中的 YUANSHI_TAG，缺省为 latest）
   local tag; tag="$(ask '目标镜像 tag（回车沿用 .env / latest）' '')"
   if [ -n "$tag" ]; then
-    if grep -q '^ARTEX_TAG=' .env; then
-      sed -i.bak "s|^ARTEX_TAG=.*|ARTEX_TAG=${tag}|" .env && rm -f .env.bak
+    if grep -q '^YUANSHI_TAG=' .env; then
+      sed -i.bak "s|^YUANSHI_TAG=.*|YUANSHI_TAG=${tag}|" .env && rm -f .env.bak
     else
-      printf '\nARTEX_TAG=%s\n' "$tag" >> .env
+      printf '\nYUANSHI_TAG=%s\n' "$tag" >> .env
     fi
-    ok "已将 ARTEX_TAG 设为 ${tag}"
+    ok "已将 YUANSHI_TAG 设为 ${tag}"
   fi
 
   # 只动 artex：postgres 是固定的 16-alpine，不需要跟着升级（拉它纯属浪费带宽，

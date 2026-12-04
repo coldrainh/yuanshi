@@ -6,8 +6,8 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/Autumn-27/artex/internal/rscan/detect"
-	"github.com/Autumn-27/artex/internal/rscan/model"
+	"github.com/coldrainh/yuanshi/internal/rscan/detect"
+	"github.com/coldrainh/yuanshi/internal/rscan/model"
 )
 
 // 批量试探时单次请求携带的候选参数个数。

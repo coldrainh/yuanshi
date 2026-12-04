@@ -1,6 +1,6 @@
 package verify
 
-import "github.com/Autumn-27/artex/internal/rscan/block"
+import "github.com/coldrainh/yuanshi/internal/rscan/block"
 
 // VisitResult 是一次页面访问的完整结果。
 type VisitResult struct {

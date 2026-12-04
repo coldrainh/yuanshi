@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Autumn-27/artex/internal/rscan"
-	"github.com/Autumn-27/artex/internal/rscan/testapp"
+	"github.com/coldrainh/yuanshi/internal/rscan"
+	"github.com/coldrainh/yuanshi/internal/rscan/testapp"
 )
 
 // 用 rscan 自带靶场跑真正的 xss_scan 扫描路径（含 budget 包装），确认修复后
@@ -17,7 +17,7 @@ func TestXSSScanEngineStillFindsOnFixture(t *testing.T) {
 	if testing.Short() {
 		t.Skip("-short 跳过靶场端到端")
 	}
-	t.Setenv("ARTEX_XSS_SCAN_TIMEOUT_SECONDS", "120")
+	t.Setenv("YUANSHI_XSS_SCAN_TIMEOUT_SECONDS", "120")
 	srv := httptest.NewServer(testapp.New())
 	defer srv.Close()
 
@@ -44,7 +44,7 @@ func TestXSSScanEngineStillFindsOnFixture(t *testing.T) {
 
 // 到点必须"带着已产出的结果停"，并明确标 timedOut，而不是伪装成 0 命中的成功。
 func TestXSSScanBudgetTimesOutWithPartial(t *testing.T) {
-	t.Setenv("ARTEX_XSS_SCAN_TIMEOUT_SECONDS", "1")
+	t.Setenv("YUANSHI_XSS_SCAN_TIMEOUT_SECONDS", "1")
 	// 每次请求都慢 300ms 的站点：1s 预算内必然被 deadline 打断。
 	slow := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		time.Sleep(300 * time.Millisecond)
@@ -71,7 +71,7 @@ func TestXSSScanBudgetTimesOutWithPartial(t *testing.T) {
 
 // 父 ctx 被取消（任务暂停/终止）必须如实报错，不能伪装成"跑完了 0 命中"。
 func TestXSSScanParentCancelIsError(t *testing.T) {
-	t.Setenv("ARTEX_XSS_SCAN_TIMEOUT_SECONDS", "60")
+	t.Setenv("YUANSHI_XSS_SCAN_TIMEOUT_SECONDS", "60")
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 	_, _, err := runScanWithBudget(ctx, rscan.Options{
@@ -115,18 +115,18 @@ func TestXSSScanBudgetScalesWithDeadline(t *testing.T) {
 
 // 默认限速必须低于引擎的 20/s：同步调用要在有限时间里把三阶段都跑完。
 func TestXSSScanRateDefault(t *testing.T) {
-	t.Setenv("ARTEX_XSS_SCAN_RATE", "")
+	t.Setenv("YUANSHI_XSS_SCAN_RATE", "")
 	if got := xssScanRate(); got != defaultXSSScanRate {
 		t.Fatalf("默认限速应为 %v, got %v", defaultXSSScanRate, got)
 	}
 	if defaultXSSScanRate >= 20 {
 		t.Fatal("默认限速不应达到引擎默认的 20/s —— 那会让同步调用在抓取阶段耗光时间")
 	}
-	t.Setenv("ARTEX_XSS_SCAN_RATE", "0")
+	t.Setenv("YUANSHI_XSS_SCAN_RATE", "0")
 	if got := xssScanRate(); got != 0 {
 		t.Fatalf("0 应表示不限速, got %v", got)
 	}
-	t.Setenv("ARTEX_XSS_SCAN_RATE", "bogus")
+	t.Setenv("YUANSHI_XSS_SCAN_RATE", "bogus")
 	if got := xssScanRate(); got != defaultXSSScanRate {
 		t.Fatalf("非法值应回落默认, got %v", got)
 	}

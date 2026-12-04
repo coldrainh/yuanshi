@@ -5,8 +5,8 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/Autumn-27/artex/internal/rscan/crawler"
-	"github.com/Autumn-27/artex/internal/rscan/model"
+	"github.com/coldrainh/yuanshi/internal/rscan/crawler"
+	"github.com/coldrainh/yuanshi/internal/rscan/model"
 )
 
 // domTopN 是全站参数名排名里真正会被用到的名次数: 每页最多取 maxDOMParamsPerPage 个名字,

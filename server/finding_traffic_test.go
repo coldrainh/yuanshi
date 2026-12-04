@@ -15,9 +15,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Autumn-27/artex/agent"
-	"github.com/Autumn-27/artex/db"
-	"github.com/Autumn-27/artex/traffic"
+	"github.com/coldrainh/yuanshi/agent"
+	"github.com/coldrainh/yuanshi/db"
+	"github.com/coldrainh/yuanshi/traffic"
 	"github.com/google/uuid"
 )
 
@@ -29,8 +29,8 @@ func trafficEvidenceServer(t *testing.T) (*Server, *db.RecordedFinding, func(str
 	}
 	// Evidence fixtures write findings and notification events that can outlive
 	// their tasks. Use a fresh database before starting the test server.
-	name := "artex_evidence_test_" + strings.ReplaceAll(uuid.NewString(), "-", "")
-	t.Setenv("ARTEX_PG_DSN", scratchDSN(t, base, name))
+	name := "yuanshi_evidence_test_" + strings.ReplaceAll(uuid.NewString(), "-", "")
+	t.Setenv("YUANSHI_PG_DSN", scratchDSN(t, base, name))
 	m, err := NewManager(t.TempDir(), "")
 	if err != nil {
 		t.Fatal(err)

@@ -3,22 +3,22 @@
 #
 # 前置：在本地交叉编译并上传以下文件到同一目录：
 #   ./build.sh --target linux/amd64
-#   scp dist/artex-linux-amd64/artex root@server:/opt/artex/
-#   scp start.sh deploy-server.sh root@server:/opt/artex/
-#   scp -r skills root@server:/opt/artex/     # 可选
+#   scp dist/yuanshi-linux-amd64/yuanshi root@server:/opt/yuanshi/
+#   scp start.sh deploy-server.sh root@server:/opt/yuanshi/
+#   scp -r skills root@server:/opt/yuanshi/     # 可选
 #
 # 用法：
 #   ./deploy-server.sh                        首次部署 / 重启
 #   PG_PASSWORD='强密码' ./deploy-server.sh    指定数据库密码
-#   ARTEX_ACCESS_TOKEN=固定令牌 ./deploy-server.sh
-#   ARTEX_ACCESS_TOKEN= ./deploy-server.sh     关闭门卫
+#   YUANSHI_ACCESS_TOKEN=固定令牌 ./deploy-server.sh
+#   YUANSHI_ACCESS_TOKEN= ./deploy-server.sh     关闭门卫
 #
 # 可配置环境变量：
-#   ARTEX_ADDR         监听地址（默认 :8787）
-#   ARTEX_PROXY        流量录制代理（默认 127.0.0.1:8788）
-#   ARTEX_ACCESS_TOKEN 门卫令牌（默认 auto=每次启动随机；空=关闭）
-#   PG_CONTAINER       PostgreSQL 容器名（默认 artex-pg）
-#   PG_USER / PG_DB    （默认 artex / artex）
+#   YUANSHI_ADDR         监听地址（默认 :8787）
+#   YUANSHI_PROXY        流量录制代理（默认 127.0.0.1:8788）
+#   YUANSHI_ACCESS_TOKEN 门卫令牌（默认 auto=每次启动随机；空=关闭）
+#   PG_CONTAINER       PostgreSQL 容器名（默认 yuanshi-pg；会自动沿用旧的 artex-pg）
+#   PG_USER / PG_DB    （默认 yuanshi / yuanshi）
 #   PG_PASSWORD        （默认自动生成并持久化到 .pg-password）
 #   PG_PORT            宿主机端口（默认 5432，只绑 127.0.0.1）
 #   PG_IMAGE           PostgreSQL 镜像（默认 postgres:16-alpine，拉不到会自动换国内加速源）
@@ -40,28 +40,28 @@ warn(){ printf '\033[33m[!]\033[0m %s\n' "$*"; }
 die(){  printf '\033[31m[x]\033[0m %s\n' "$*" >&2; exit 1; }
 rand(){ head -c 18 /dev/urandom | base64 | tr -dc 'A-Za-z0-9' | head -c 24; }
 
-ARTEX_ADDR="${ARTEX_ADDR:-:8787}"
-ARTEX_PROXY="${ARTEX_PROXY:-127.0.0.1:8788}"
-ARTEX_ACCESS_TOKEN="${ARTEX_ACCESS_TOKEN:-auto}"
-PG_CONTAINER="${PG_CONTAINER:-artex-pg}"
-PG_USER="${PG_USER:-artex}"
-PG_DB="${PG_DB:-artex}"
+YUANSHI_ADDR="${YUANSHI_ADDR:-:8787}"
+YUANSHI_PROXY="${YUANSHI_PROXY:-127.0.0.1:8788}"
+YUANSHI_ACCESS_TOKEN="${YUANSHI_ACCESS_TOKEN:-auto}"
+PG_CONTAINER="${PG_CONTAINER:-yuanshi-pg}"
+PG_USER="${PG_USER:-yuanshi}"
+PG_DB="${PG_DB:-yuanshi}"
 PG_PORT="${PG_PORT:-5432}"
 PG_IMAGE="${PG_IMAGE:-postgres:16-alpine}"
 PG_PULL_TIMEOUT="${PG_PULL_TIMEOUT:-180}"
 
 # ── 前置检查 ────────────────────────────────────────────────────────────
-[ -f ./artex ] || die "缺少 ./artex（请先在本地交叉编译：./build.sh --target linux/amd64 后上传）"
-chmod +x ./artex 2>/dev/null || true
-if command -v file >/dev/null 2>&1 && ! file -b ./artex | grep -qi "ELF"; then
-  die "./artex 不是 Linux 可执行文件（当前：$(file -b ./artex)）。请在本地用 ./build.sh --target linux/amd64 交叉编译后上传。"
+[ -f ./yuanshi ] || die "缺少 ./yuanshi（请先在本地交叉编译：./build.sh --target linux/amd64 后上传）"
+chmod +x ./yuanshi 2>/dev/null || true
+if command -v file >/dev/null 2>&1 && ! file -b ./yuanshi | grep -qi "ELF"; then
+  die "./yuanshi 不是 Linux 可执行文件（当前：$(file -b ./yuanshi)）。请在本地用 ./build.sh --target linux/amd64 交叉编译后上传。"
 fi
 if [ -f ./start.sh ]; then
   chmod +x ./start.sh 2>/dev/null || true
   LAUNCHER="./start.sh"
 else
-  LAUNCHER="./artex"
-  warn "未找到 ./start.sh：直接后台运行 ./artex（无崩溃自动重启）"
+  LAUNCHER="./yuanshi"
+  warn "未找到 ./start.sh：直接后台运行 ./yuanshi（无崩溃自动重启）"
 fi
 # skills 不在二进制里：缺目录时技能页会空白，提前提醒而不是静默创建空目录。
 if [ -d ./skills ] && [ -n "$(ls -A ./skills 2>/dev/null)" ]; then
@@ -166,7 +166,7 @@ configure_dockerd_proxy(){
   fi
   info "给 dockerd 配置代理 $p 并重启 docker…"
   mkdir -p "$dir"
-  cat > "$dir/artex-http-proxy.conf" <<EOF
+  cat > "$dir/yuanshi-http-proxy.conf" <<EOF
 [Service]
 Environment="HTTP_PROXY=http://${p}"
 Environment="HTTPS_PROXY=http://${p}"
@@ -180,7 +180,7 @@ EOF
     return 0
   fi
   warn "docker 重启后不可用，删除代理配置回退"
-  rm -f "$dir/artex-http-proxy.conf"
+  rm -f "$dir/yuanshi-http-proxy.conf"
   systemctl daemon-reload 2>/dev/null || true
   systemctl restart docker 2>/dev/null || true
   return 1
@@ -381,6 +381,19 @@ if [ -n "$EFFECTIVE_DSN" ]; then
   info "使用外部 PostgreSQL（PG_DSN），跳过容器"
 else
   ensure_docker
+  # 从 artex 改名为 yuanshi 之前的旧容器：沿用而不是新建。
+  #
+  # 容器名只是外部标识，数据全在卷里。改名之后若直接按新名字建一个空库，
+  # 旧数据会留在 artex-pg 里没人认领 —— 表现就是"升级完数据全没了"。
+  # 所以这里先认旧名：容器、数据卷、里面的库全都不动，只是继续用它。
+  if [ "$PG_CONTAINER" = "yuanshi-pg" ] && ! docker ps -a --format '{{.Names}}' | grep -qx "$PG_CONTAINER" \
+     && docker ps -a --format '{{.Names}}' | grep -qx "artex-pg"; then
+    PG_CONTAINER="artex-pg"
+    # 旧容器里的库名与账号是 artex，跟着它走，别用新默认值去连。
+    [ "$PG_USER" = "yuanshi" ] && PG_USER="artex"
+    [ "$PG_DB" = "yuanshi" ] && PG_DB="artex"
+    info "检测到旧版容器 artex-pg（含既有数据），继续沿用：库 $PG_DB / 用户 $PG_USER"
+  fi
   # 已有容器（无论运行中还是停止）直接复用，保证数据卷不丢。
   if docker ps -a --format '{{.Names}}' | grep -qx "$PG_CONTAINER"; then
     info "PostgreSQL 容器 $PG_CONTAINER 已存在"
@@ -466,7 +479,7 @@ JSON
 fi
 
 # ── 停掉旧进程 ──────────────────────────────────────────────────────────
-port="${ARTEX_ADDR##*:}"
+port="${YUANSHI_ADDR##*:}"
 if command -v lsof >/dev/null 2>&1; then
   for pid in $(lsof -t -iTCP:"$port" -sTCP:LISTEN 2>/dev/null || true); do
     kill -TERM "$pid" 2>/dev/null || true
@@ -476,7 +489,7 @@ fi
 
 # ── 后台启动（start.sh 负责崩溃重启与信号转发）──────────────────────────
 info "启动 ARTEX（$LAUNCHER）…"
-ARTEX_ACCESS_TOKEN="$ARTEX_ACCESS_TOKEN" nohup "$LAUNCHER" -addr "$ARTEX_ADDR" -proxy "$ARTEX_PROXY" > artex.log 2>&1 &
+YUANSHI_ACCESS_TOKEN="$YUANSHI_ACCESS_TOKEN" nohup "$LAUNCHER" -addr "$YUANSHI_ADDR" -proxy "$YUANSHI_PROXY" > yuanshi.log 2>&1 &
 
 # ── 就绪探测 ────────────────────────────────────────────────────────────
 ready=0
@@ -492,24 +505,24 @@ else
 fi
 
 if [ "$ready" -eq 0 ]; then
-  warn "启动超时，请查看日志：$(pwd)/artex.log"
-  tail -n 20 artex.log 2>/dev/null || true
+  warn "启动超时，请查看日志：$(pwd)/yuanshi.log"
+  tail -n 20 yuanshi.log 2>/dev/null || true
   exit 1
 fi
 
-ok "ARTEX 已启动（后台，日志：$(pwd)/artex.log）"
+ok "YuanShi 已启动（后台，日志：$(pwd)/yuanshi.log）"
 
 # ── 打印敲门地址 ────────────────────────────────────────────────────────
-if grep -q "敲门地址" artex.log 2>/dev/null; then
+if grep -q "敲门地址" yuanshi.log 2>/dev/null; then
   echo
-  grep "敲门地址" artex.log | tail -1
+  grep "敲门地址" yuanshi.log | tail -1
   echo
   info "把上面的 localhost 换成服务器 IP/域名，在浏览器打开即可"
 else
-  info "门卫未启用（ARTEX_ACCESS_TOKEN 为空），直接访问 http://服务器IP:${port}/"
+  info "门卫未启用（YUANSHI_ACCESS_TOKEN 为空），直接访问 http://服务器IP:${port}/"
 fi
 
 info "常用命令："
-echo "  查看日志   tail -f $(pwd)/artex.log"
-echo "  停止服务   pkill -f 'artex -addr'"
+echo "  查看日志   tail -f $(pwd)/yuanshi.log"
+echo "  停止服务   pkill -f 'yuanshi -addr'"
 echo "  重启服务   ./deploy-server.sh"

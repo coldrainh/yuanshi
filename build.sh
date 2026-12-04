@@ -5,19 +5,19 @@
 # `./build.sh --release` builds and packages all supported desktop/server targets.
 #
 # Environment variables:
-#   ARTEX_TARGET_OS=linux             One target OS in single-target mode.
-#   ARTEX_TARGET_ARCH=amd64           One target arch in single-target mode.
-#   ARTEX_TARGETS=linux/amd64,...     Comma-separated targets for multi-target mode.
-#   ARTEX_BUILD_VERSION=v0.3.3        Version embedded in the binary and archive name.
-#   ARTEX_OUTPUT=/path/to/artex       Explicit binary path in single-target mode.
-#   ARTEX_OUTPUT_DIR=dist             Directory for default binary paths.
-#   ARTEX_PACKAGE=1                   Create a zip archive for each target.
-#   ARTEX_PACKAGE_DIR=dist            Directory for release archives.
-#   ARTEX_COMPRESS=off                UPX mode: off, auto, or required.
-#   ARTEX_UPX_ARGS="--best --lzma"    Arguments passed to UPX.
-#   ARTEX_SKIP_FRONTEND=1             Reuse server/webui/dist (for CI artifact builds).
-#   ARTEX_SKIP_NPM_CI=1               Skip npm ci while rebuilding the frontend.
-#   ARTEX_GOSUMDB=sum.golang.org      Go checksum database.
+#   YUANSHI_TARGET_OS=linux             One target OS in single-target mode.
+#   YUANSHI_TARGET_ARCH=amd64           One target arch in single-target mode.
+#   YUANSHI_TARGETS=linux/amd64,...     Comma-separated targets for multi-target mode.
+#   YUANSHI_BUILD_VERSION=v0.3.3        Version embedded in the binary and archive name.
+#   YUANSHI_OUTPUT=/path/to/artex       Explicit binary path in single-target mode.
+#   YUANSHI_OUTPUT_DIR=dist             Directory for default binary paths.
+#   YUANSHI_PACKAGE=1                   Create a zip archive for each target.
+#   YUANSHI_PACKAGE_DIR=dist            Directory for release archives.
+#   YUANSHI_COMPRESS=off                UPX mode: off, auto, or required.
+#   YUANSHI_UPX_ARGS="--best --lzma"    Arguments passed to UPX.
+#   YUANSHI_SKIP_FRONTEND=1             Reuse server/webui/dist (for CI artifact builds).
+#   YUANSHI_SKIP_NPM_CI=1               Skip npm ci while rebuilding the frontend.
+#   YUANSHI_GOSUMDB=sum.golang.org      Go checksum database.
 set -euo pipefail
 
 cd "$(cd "$(dirname "$0")" && pwd)"
@@ -41,21 +41,21 @@ usage() {
   --no-compress          不使用 UPX，仅使用 Go linker 裁剪并压缩 zip
   --help                 显示帮助
 
-多目标列表可通过 ARTEX_TARGETS 覆盖，例如：
-  ARTEX_TARGETS=linux/amd64,windows/amd64 ./build.sh --release
+多目标列表可通过 YUANSHI_TARGETS 覆盖，例如：
+  YUANSHI_TARGETS=linux/amd64,windows/amd64 ./build.sh --release
 EOF
 }
 
 RELEASE_TARGETS_DEFAULT="linux/amd64,linux/arm64,darwin/amd64,darwin/arm64,windows/amd64"
-ARTEX_RELEASE="${ARTEX_RELEASE:-0}"
-ARTEX_COMPRESS="${ARTEX_COMPRESS:-off}"
-ARTEX_PACKAGE="${ARTEX_PACKAGE:-0}"
+YUANSHI_RELEASE="${YUANSHI_RELEASE:-0}"
+YUANSHI_COMPRESS="${YUANSHI_COMPRESS:-off}"
+YUANSHI_PACKAGE="${YUANSHI_PACKAGE:-0}"
 
 while [ "$#" -gt 0 ]; do
   case "$1" in
     --release)
-      ARTEX_RELEASE=1
-      ARTEX_PACKAGE=1
+      YUANSHI_RELEASE=1
+      YUANSHI_PACKAGE=1
       shift
       ;;
     --target)
@@ -63,20 +63,20 @@ while [ "$#" -gt 0 ]; do
       target_arg="$2"
       case "$target_arg" in
         */*)
-          ARTEX_TARGET_OS="${target_arg%%/*}"
-          ARTEX_TARGET_ARCH="${target_arg##*/}"
-          ARTEX_TARGETS="$target_arg"
+          YUANSHI_TARGET_OS="${target_arg%%/*}"
+          YUANSHI_TARGET_ARCH="${target_arg##*/}"
+          YUANSHI_TARGETS="$target_arg"
           ;;
         *) die "目标必须是 OS/ARCH，例如 linux/amd64" ;;
       esac
       shift 2
       ;;
     --no-compress)
-      ARTEX_COMPRESS=0
+      YUANSHI_COMPRESS=0
       shift
       ;;
     --upx)
-      ARTEX_COMPRESS=required
+      YUANSHI_COMPRESS=required
       shift
       ;;
     --help|-h)
@@ -89,35 +89,35 @@ done
 
 command -v go >/dev/null 2>&1 || die "未检测到 Go（项目需要 Go 1.26 或更高版本）"
 
-ARTEX_GOSUMDB="${ARTEX_GOSUMDB:-sum.golang.org}"
-if [ -z "${ARTEX_BUILD_VERSION:-}" ]; then
+YUANSHI_GOSUMDB="${YUANSHI_GOSUMDB:-sum.golang.org}"
+if [ -z "${YUANSHI_BUILD_VERSION:-}" ]; then
   if command -v git >/dev/null 2>&1 && git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
-    ARTEX_BUILD_VERSION="$(git describe --tags --always --dirty)"
+    YUANSHI_BUILD_VERSION="$(git describe --tags --always --dirty)"
   else
-    ARTEX_BUILD_VERSION="dev"
+    YUANSHI_BUILD_VERSION="dev"
   fi
 fi
 # Release tags are commonly passed as v0.3.3; keep the binary version consistent.
-ARTEX_BUILD_VERSION="${ARTEX_BUILD_VERSION#v}"
-ARTEX_OUTPUT_DIR="${ARTEX_OUTPUT_DIR:-dist}"
-ARTEX_PACKAGE_DIR="${ARTEX_PACKAGE_DIR:-$ARTEX_OUTPUT_DIR}"
-ARTEX_UPX_ARGS="${ARTEX_UPX_ARGS:---best --lzma}"
+YUANSHI_BUILD_VERSION="${YUANSHI_BUILD_VERSION#v}"
+YUANSHI_OUTPUT_DIR="${YUANSHI_OUTPUT_DIR:-dist}"
+YUANSHI_PACKAGE_DIR="${YUANSHI_PACKAGE_DIR:-$YUANSHI_OUTPUT_DIR}"
+YUANSHI_UPX_ARGS="${YUANSHI_UPX_ARGS:---best --lzma}"
 
-if [ "${ARTEX_RELEASE}" = "1" ]; then
-  ARTEX_TARGETS="${ARTEX_TARGETS:-$RELEASE_TARGETS_DEFAULT}"
+if [ "${YUANSHI_RELEASE}" = "1" ]; then
+  YUANSHI_TARGETS="${YUANSHI_TARGETS:-$RELEASE_TARGETS_DEFAULT}"
 else
-  ARTEX_TARGET_OS="${ARTEX_TARGET_OS:-$(GOSUMDB="$ARTEX_GOSUMDB" go env GOOS)}"
-  ARTEX_TARGET_ARCH="${ARTEX_TARGET_ARCH:-$(GOSUMDB="$ARTEX_GOSUMDB" go env GOARCH)}"
-  ARTEX_TARGETS="${ARTEX_TARGETS:-${ARTEX_TARGET_OS}/${ARTEX_TARGET_ARCH}}"
+  YUANSHI_TARGET_OS="${YUANSHI_TARGET_OS:-$(GOSUMDB="$YUANSHI_GOSUMDB" go env GOOS)}"
+  YUANSHI_TARGET_ARCH="${YUANSHI_TARGET_ARCH:-$(GOSUMDB="$YUANSHI_GOSUMDB" go env GOARCH)}"
+  YUANSHI_TARGETS="${YUANSHI_TARGETS:-${YUANSHI_TARGET_OS}/${YUANSHI_TARGET_ARCH}}"
 fi
 
-if [ "${ARTEX_SKIP_FRONTEND:-0}" = "1" ]; then
-  [ -d server/webui/dist ] || die "ARTEX_SKIP_FRONTEND=1 但 server/webui/dist 不存在"
+if [ "${YUANSHI_SKIP_FRONTEND:-0}" = "1" ]; then
+  [ -d server/webui/dist ] || die "YUANSHI_SKIP_FRONTEND=1 但 server/webui/dist 不存在"
 else
   command -v npm >/dev/null 2>&1 || die "未检测到 npm（前端静态构建需要 Node.js/npm）"
   command -v rsync >/dev/null 2>&1 || die "未检测到 rsync"
   info "构建前端静态资源"
-  if [ "${ARTEX_SKIP_NPM_CI:-0}" != "1" ]; then
+  if [ "${YUANSHI_SKIP_NPM_CI:-0}" != "1" ]; then
     (cd web && npm ci)
   fi
   (cd web && npm run build:static)
@@ -129,29 +129,29 @@ fi
 compress_binary() {
   binary="$1"
   goos="$2"
-  case "$ARTEX_COMPRESS" in
+  case "$YUANSHI_COMPRESS" in
     0|off|false|none)
       info "跳过 UPX：$binary"
       return 0
       ;;
     auto|required|true|1) ;;
-    *) die "ARTEX_COMPRESS 必须是 off、auto 或 required" ;;
+    *) die "YUANSHI_COMPRESS 必须是 off、auto 或 required" ;;
   esac
 
   if ! command -v upx >/dev/null 2>&1; then
-    if [ "$ARTEX_COMPRESS" = "required" ]; then
-      die "ARTEX_COMPRESS=required 但未检测到 upx"
+    if [ "$YUANSHI_COMPRESS" = "required" ]; then
+      die "YUANSHI_COMPRESS=required 但未检测到 upx"
     fi
     warn "未检测到 upx，保留 linker 压缩结果：$binary"
     return 0
   fi
 
   before=$(wc -c < "$binary" | tr -d ' ')
-  upx_args="$ARTEX_UPX_ARGS"
+  upx_args="$YUANSHI_UPX_ARGS"
   [ "$goos" = "darwin" ] && upx_args="$upx_args --force-macos"
   # shellcheck disable=SC2086
   if ! upx $upx_args -- "$binary"; then
-    if [ "$ARTEX_COMPRESS" = "required" ]; then
+    if [ "$YUANSHI_COMPRESS" = "required" ]; then
       die "UPX 压缩失败：$binary"
     fi
     warn "UPX 不支持该目标格式，保留未压缩二进制：$binary"
@@ -165,9 +165,9 @@ package_binary() {
   binary="$1"
   goos="$2"
   goarch="$3"
-  package_name="artex-${ARTEX_BUILD_VERSION}-${goos}-${goarch}"
-  package_root="${ARTEX_PACKAGE_DIR}/${package_name}"
-  archive="${ARTEX_PACKAGE_DIR}/${package_name}.zip"
+  package_name="yuanshi-${YUANSHI_BUILD_VERSION}-${goos}-${goarch}"
+  package_root="${YUANSHI_PACKAGE_DIR}/${package_name}"
+  archive="${YUANSHI_PACKAGE_DIR}/${package_name}.zip"
 
   command -v zip >/dev/null 2>&1 || die "打包需要 zip"
   rm -rf "$package_root" "$archive"
@@ -184,7 +184,7 @@ package_binary() {
   cp -R skills "$package_root/"
   cp config.example.json "$package_root/"
   if [ -f README.md ]; then cp README.md "$package_root/"; fi
-  (cd "$ARTEX_PACKAGE_DIR" && zip -q -r -9 "$(basename "$archive")" "$(basename "$package_root")")
+  (cd "$YUANSHI_PACKAGE_DIR" && zip -q -r -9 "$(basename "$archive")" "$(basename "$package_root")")
   rm -rf "$package_root"
   ok "Release 压缩包：$archive"
 }
@@ -202,40 +202,40 @@ build_target() {
     *) die "不支持的系统：$goos（支持 linux、darwin、windows）" ;;
   esac
 
-  binary_name="artex"
-  [ "$goos" = "windows" ] && binary_name="artex.exe"
-  if [ -n "${ARTEX_OUTPUT:-}" ] && [ "$ARTEX_RELEASE" != "1" ]; then
-    output="$ARTEX_OUTPUT"
+  binary_name="yuanshi"
+  [ "$goos" = "windows" ] && binary_name="yuanshi.exe"
+  if [ -n "${YUANSHI_OUTPUT:-}" ] && [ "$YUANSHI_RELEASE" != "1" ]; then
+    output="$YUANSHI_OUTPUT"
   else
-    output="${ARTEX_OUTPUT_DIR}/artex-${goos}-${goarch}/${binary_name}"
+    output="${YUANSHI_OUTPUT_DIR}/yuanshi-${goos}-${goarch}/${binary_name}"
   fi
   mkdir -p "$(dirname "$output")"
 
-  info "编译 ${goos}/${goarch}，版本 ${ARTEX_BUILD_VERSION}"
-  GOSUMDB="$ARTEX_GOSUMDB" \
+  info "编译 ${goos}/${goarch}，版本 ${YUANSHI_BUILD_VERSION}"
+  GOSUMDB="$YUANSHI_GOSUMDB" \
   CGO_ENABLED=0 \
   GOOS="$goos" \
   GOARCH="$goarch" \
   go build \
     -tags embedui \
     -trimpath \
-    -ldflags "-s -w -buildid= -X main.version=${ARTEX_BUILD_VERSION}" \
+    -ldflags "-s -w -buildid= -X main.version=${YUANSHI_BUILD_VERSION}" \
     -o "$output" \
-    ./cmd/artex
+    ./cmd/yuanshi
 
   compress_binary "$output" "$goos"
   if command -v file >/dev/null 2>&1; then file "$output"; fi
-  if [ "$ARTEX_PACKAGE" = "1" ]; then package_binary "$output" "$goos" "$goarch"; fi
+  if [ "$YUANSHI_PACKAGE" = "1" ]; then package_binary "$output" "$goos" "$goarch"; fi
   ok "编译完成：$output"
 }
 
 write_checksums() {
-  [ "$ARTEX_PACKAGE" = "1" ] || return 0
-  checksum_file="$ARTEX_PACKAGE_DIR/SHA256SUMS"
+  [ "$YUANSHI_PACKAGE" = "1" ] || return 0
+  checksum_file="$YUANSHI_PACKAGE_DIR/SHA256SUMS"
   if command -v sha256sum >/dev/null 2>&1; then
-    (cd "$ARTEX_PACKAGE_DIR" && for archive in *.zip; do sha256sum "$archive"; done > "$(basename "$checksum_file")")
+    (cd "$YUANSHI_PACKAGE_DIR" && for archive in *.zip; do sha256sum "$archive"; done > "$(basename "$checksum_file")")
   elif command -v shasum >/dev/null 2>&1; then
-    (cd "$ARTEX_PACKAGE_DIR" && for archive in *.zip; do shasum -a 256 "$archive"; done > "$(basename "$checksum_file")")
+    (cd "$YUANSHI_PACKAGE_DIR" && for archive in *.zip; do shasum -a 256 "$archive"; done > "$(basename "$checksum_file")")
   else
     warn "未检测到 sha256sum 或 shasum，跳过 SHA256SUMS"
     return 0
@@ -243,21 +243,21 @@ write_checksums() {
   ok "校验文件：$checksum_file"
 }
 
-mkdir -p "$ARTEX_OUTPUT_DIR"
-if [ "$ARTEX_PACKAGE" = "1" ]; then mkdir -p "$ARTEX_PACKAGE_DIR"; fi
+mkdir -p "$YUANSHI_OUTPUT_DIR"
+if [ "$YUANSHI_PACKAGE" = "1" ]; then mkdir -p "$YUANSHI_PACKAGE_DIR"; fi
 
 old_ifs="$IFS"
 IFS=','
-read -r -a targets <<< "$ARTEX_TARGETS"
+read -r -a targets <<< "$YUANSHI_TARGETS"
 IFS="$old_ifs"
-[ "${#targets[@]}" -gt 0 ] || die "ARTEX_TARGETS 不能为空"
+[ "${#targets[@]}" -gt 0 ] || die "YUANSHI_TARGETS 不能为空"
 for target in "${targets[@]}"; do
   target="${target//[[:space:]]/}"
   [ -n "$target" ] || continue
   build_target "$target"
 done
 
-if [ "$ARTEX_PACKAGE" = "1" ]; then
+if [ "$YUANSHI_PACKAGE" = "1" ]; then
   write_checksums
-  info "Release 包已生成于：$ARTEX_PACKAGE_DIR"
+  info "Release 包已生成于：$YUANSHI_PACKAGE_DIR"
 fi

@@ -5,7 +5,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/Autumn-27/artex/internal/rscan/verify"
+	"github.com/coldrainh/yuanshi/internal/rscan/verify"
 )
 
 // Gadget 是某个前端库在特定版本区间上已知的可利用构造。

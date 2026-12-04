@@ -40,17 +40,17 @@ Thumbs.db
 /.workbuddy/
 
 # 内嵌前端的单二进制产物
-/artex
+/yuanshi
 # 一键更新在可执行文件旁留下的中间产物（暂存件 / 备份 / 失败版本 / 升级标记）
-/artex.new
-/artex.new.sha256
-/artex.old
-/artex.failed
-/artex.upgrade.json
+/yuanshi.new
+/yuanshi.new.sha256
+/yuanshi.old
+/yuanshi.failed
+/yuanshi.upgrade.json
 # 手工备份的二进制（体积几十 MB，只在本机留档）
-/artex.bak*
+/yuanshi.bak*
 # 运行时日志
-/artex.log
+/yuanshi.log
 # 沙箱/CI 里把 GOCACHE 指到工作区时的构建缓存
 /.gocache/
 /server/webui/dist/

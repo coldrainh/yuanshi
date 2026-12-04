@@ -8,7 +8,7 @@ package detect
 import (
 	"strings"
 
-	"github.com/Autumn-27/artex/internal/rscan/model"
+	"github.com/coldrainh/yuanshi/internal/rscan/model"
 )
 
 // htmlState 是 HTML 词法扫描的主状态。

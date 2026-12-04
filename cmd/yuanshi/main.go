@@ -1,4 +1,4 @@
-// Command artex runs the ARTEX backend: the dual SQLite graph stores,
+// Command yuanshi runs the YuanShi backend: the dual SQLite graph stores,
 // the event-driven exploration engine, and the JSON HTTP API consumed by the
 // shadcn/ui frontend.
 package main
@@ -17,10 +17,10 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/Autumn-27/artex/agent"
-	"github.com/Autumn-27/artex/config"
-	"github.com/Autumn-27/artex/selfupdate"
-	"github.com/Autumn-27/artex/server"
+	"github.com/coldrainh/yuanshi/agent"
+	"github.com/coldrainh/yuanshi/config"
+	"github.com/coldrainh/yuanshi/selfupdate"
+	"github.com/coldrainh/yuanshi/server"
 )
 
 // version is the build version, injected at release time via
@@ -28,11 +28,12 @@ import (
 var version = "dev"
 
 const banner = `
-    _    ____ _____ _______  __
-   / \  |  _ \_   _| ____\ \/ /
-  / _ \ | |_) || | |  _|  \  /
- / ___ \|  _ < | | | |___ /  \
-/_/   \_\_| \_\|_| |_____/_/\_\
+ __   __                      _____  _      _
+ \ \ / / _   _   __ _  _ __  /  ___|| |__  (_)
+  \ V / | | | | / _` + "`" + ` || '_ \ \ ` + "`" + `--. | '_ \ | |
+   | |  | |_| || (_| || | | | ` + "`" + `--. \| | | || |
+   |_|   \__,_| \__,_||_| |_|/\__/ /|_| |_||_|
+                             \____/
 `
 
 // printBanner writes the startup banner + version/runtime info to stdout.
@@ -105,7 +106,7 @@ func run() int {
 	if _, e := os.Stat(cfgPath); e == nil {
 		log.Printf("[config] 配置文件: %s", cfgPath)
 	} else {
-		log.Printf("[config] 配置文件: %s (不存在 — 将仅尝试环境变量 ARTEX_PG_DSN)", cfgPath)
+		log.Printf("[config] 配置文件: %s (不存在 — 将仅尝试环境变量 YUANSHI_PG_DSN)", cfgPath)
 	}
 
 	// 页面「恢复备份」暂存的数据必须在任何组件打开数据目录与数据库之前装好。
@@ -140,7 +141,7 @@ func run() int {
 	log.Printf("[config] skill 目录: %s", skillDir)
 	srv := server.New(ctx, mgr, skillDir, *dataDir, config.BaseDir())
 	defer srv.Close()
-	// 防测绘访问令牌门卫（环境变量 ARTEX_ACCESS_TOKEN / config.json access_token）。
+	// 防测绘访问令牌门卫（环境变量 YUANSHI_ACCESS_TOKEN / config.json access_token）。
 	// 未配置时门卫透明关闭；设为 "auto" 时每次启动随机生成一个令牌并打印。
 	if token := config.AccessToken(); token != "" {
 		if token == "auto" {
@@ -157,7 +158,7 @@ func run() int {
 	}
 
 	go func() {
-		log.Printf("ARTEX %s backend listening on %s (data=%s, workers=%d)", version, *addr, *dataDir, mgr.Workers())
+		log.Printf("YuanShi %s backend listening on %s (data=%s, workers=%d)", version, *addr, *dataDir, mgr.Workers())
 		if err := httpSrv.ListenAndServe(); err != nil && err != http.ErrServerClosed {
 			log.Fatalf("serve: %v", err)
 		}

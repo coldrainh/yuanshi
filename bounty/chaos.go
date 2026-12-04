@@ -5,7 +5,7 @@ import (
 	"net/url"
 	"strings"
 
-	"github.com/Autumn-27/artex/db"
+	"github.com/coldrainh/yuanshi/db"
 )
 
 func (c *catalogClient) fetchChaos(ctx context.Context) (db.BountyBatch, error) {

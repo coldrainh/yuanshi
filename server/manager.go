@@ -16,12 +16,12 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/Autumn-27/artex/agent"
-	pgdb "github.com/Autumn-27/artex/db"
-	"github.com/Autumn-27/artex/enrich"
-	"github.com/Autumn-27/artex/guard"
-	"github.com/Autumn-27/artex/intercept"
-	"github.com/Autumn-27/artex/traffic"
+	"github.com/coldrainh/yuanshi/agent"
+	pgdb "github.com/coldrainh/yuanshi/db"
+	"github.com/coldrainh/yuanshi/enrich"
+	"github.com/coldrainh/yuanshi/guard"
+	"github.com/coldrainh/yuanshi/intercept"
+	"github.com/coldrainh/yuanshi/traffic"
 	actool "github.com/Autumn-27/norma/tool"
 )
 

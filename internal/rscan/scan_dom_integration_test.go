@@ -13,8 +13,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Autumn-27/artex/internal/rscan/model"
-	"github.com/Autumn-27/artex/internal/rscan/testapp"
+	"github.com/coldrainh/yuanshi/internal/rscan/model"
+	"github.com/coldrainh/yuanshi/internal/rscan/testapp"
 )
 
 // TestScanDOMAgainstFixture 用靶场验证 DOM 型污点追踪：6 类输入源 × 各 sink

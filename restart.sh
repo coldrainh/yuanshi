@@ -6,34 +6,34 @@
 #
 # 用法：
 #   ./restart.sh                     重建内嵌前端并启动（每次令牌随机）
-#   ARTEX_SKIP_BUILD=1 ./restart.sh  跳过前端重建，直接复用 ./artex 快速重启
-#   ARTEX_ACCESS_TOKEN=xxx ./restart.sh   用固定令牌（默认 auto 随机）
+#   YUANSHI_SKIP_BUILD=1 ./restart.sh  跳过前端重建，直接复用 ./yuanshi 快速重启
+#   YUANSHI_ACCESS_TOKEN=xxx ./restart.sh   用固定令牌（默认 auto 随机）
 #
 # 可用环境变量：
-#   ARTEX_ADDR      监听地址（默认 :8787）
-#   ARTEX_PROXY     流量录制代理（默认 127.0.0.1:8788）
-#   ARTEX_PG_DSN    PostgreSQL 连接串（默认从 docker 容器 artex-pg 推断）
-#   ARTEX_ACCESS_TOKEN  门卫令牌（默认 auto=每次启动随机；空字符串=关闭门卫）
+#   YUANSHI_ADDR      监听地址（默认 :8787）
+#   YUANSHI_PROXY     流量录制代理（默认 127.0.0.1:8788）
+#   YUANSHI_PG_DSN    PostgreSQL 连接串（默认从 docker 容器 yuanshi-pg 推断）
+#   YUANSHI_ACCESS_TOKEN  门卫令牌（默认 auto=每次启动随机；空字符串=关闭门卫）
 set -euo pipefail
 cd "$(cd "$(dirname "$0")" && pwd)"
 
-ARTEX_ADDR="${ARTEX_ADDR:-:8787}"
-ARTEX_PROXY="${ARTEX_PROXY:-127.0.0.1:8788}"
-ARTEX_TOKEN="${ARTEX_ACCESS_TOKEN:-auto}"
+YUANSHI_ADDR="${YUANSHI_ADDR:-:8787}"
+YUANSHI_PROXY="${YUANSHI_PROXY:-127.0.0.1:8788}"
+YUANSHI_TOKEN="${YUANSHI_ACCESS_TOKEN:-auto}"
 
 info() { printf '\033[36m[*]\033[0m %s\n' "$*"; }
 ok()   { printf '\033[32m[+]\033[0m %s\n' "$*"; }
 
-if [ "${ARTEX_SKIP_BUILD:-0}" != "1" ]; then
+if [ "${YUANSHI_SKIP_BUILD:-0}" != "1" ]; then
   info "重建内嵌前端并编译单二进制..."
-  ARTEX_SKIP_NPM_CI=1 ./build.sh
+  YUANSHI_SKIP_NPM_CI=1 ./build.sh
   goos="$(go env GOOS)"
   goarch="$(go env GOARCH)"
-  cp "dist/artex-${goos}-${goarch}/artex" ./artex
-  ok "二进制已更新：./artex"
+  cp "dist/yuanshi-${goos}-${goarch}/yuanshi" ./yuanshi
+  ok "二进制已更新：./yuanshi"
 else
-  [ -x ./artex ] || { echo "[x] ./artex 不存在，去掉 ARTEX_SKIP_BUILD=1 先完整构建一次" >&2; exit 1; }
-  info "跳过前端重建，复用现有 ./artex"
+  [ -x ./yuanshi ] || { echo "[x] ./yuanshi 不存在，去掉 YUANSHI_SKIP_BUILD=1 先完整构建一次" >&2; exit 1; }
+  info "跳过前端重建，复用现有 ./yuanshi"
 fi
 
 # 停止旧进程（仅监听中的端口）。
@@ -44,21 +44,32 @@ for port in 8787 8788; do
 done
 sleep 1
 
-# 解析 PostgreSQL 连接串：环境变量优先，否则从 artex-pg 容器推断。
-if [ -z "${ARTEX_PG_DSN:-}" ]; then
-  pgpw="$(docker inspect artex-pg --format '{{range .Config.Env}}{{println .}}{{end}}' 2>/dev/null | sed -n 's/^POSTGRES_PASSWORD=//p' || true)"
+# 解析 PostgreSQL 连接串：环境变量优先，否则从容器推断。
+#
+# 改名前的旧容器 artex-pg 也要认：数据都在那个卷里，按新名字去找会扑空。
+if [ -z "${YUANSHI_PG_DSN:-}" ]; then
+  PG_NAME="yuanshi-pg"
+  PG_DBNAME="yuanshi"
+  PG_USERNAME="yuanshi"
+  if ! docker inspect "$PG_NAME" >/dev/null 2>&1 && docker inspect artex-pg >/dev/null 2>&1; then
+    PG_NAME="artex-pg"
+    PG_DBNAME="artex"
+    PG_USERNAME="artex"
+    echo "[*] 检测到旧版容器 artex-pg，沿用其中的既有数据"
+  fi
+  pgpw="$(docker inspect "$PG_NAME" --format '{{range .Config.Env}}{{println .}}{{end}}' 2>/dev/null | sed -n 's/^POSTGRES_PASSWORD=//p' || true)"
   if [ -n "$pgpw" ]; then
-    ARTEX_PG_DSN="postgres://artex:${pgpw}@127.0.0.1:5432/artex?sslmode=disable"
+    YUANSHI_PG_DSN="postgres://${PG_USERNAME}:${pgpw}@127.0.0.1:5432/${PG_DBNAME}?sslmode=disable"
   else
-    echo "[x] 未设置 ARTEX_PG_DSN，且无法从 artex-pg 容器推断，请显式指定 ARTEX_PG_DSN" >&2
+    echo "[x] 未设置 YUANSHI_PG_DSN，且无法从 ${PG_NAME} 容器推断，请显式指定 YUANSHI_PG_DSN" >&2
     exit 1
   fi
 fi
 
-if [ "$ARTEX_TOKEN" = "auto" ]; then
+if [ "$YUANSHI_TOKEN" = "auto" ]; then
   info "启动 ARTEX（内嵌前端，门卫令牌=每次启动随机）..."
 else
-  info "启动 ARTEX（内嵌前端，门卫令牌=${ARTEX_TOKEN}）..."
+  info "启动 ARTEX（内嵌前端，门卫令牌=${YUANSHI_TOKEN}）..."
 fi
-exec env ARTEX_PG_DSN="$ARTEX_PG_DSN" ARTEX_ACCESS_TOKEN="$ARTEX_TOKEN" \
-  ./artex -addr "$ARTEX_ADDR" -proxy "$ARTEX_PROXY"
+exec env YUANSHI_PG_DSN="$YUANSHI_PG_DSN" YUANSHI_ACCESS_TOKEN="$YUANSHI_TOKEN" \
+  ./yuanshi -addr "$YUANSHI_ADDR" -proxy "$YUANSHI_PROXY"

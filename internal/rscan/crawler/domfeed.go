@@ -3,7 +3,7 @@ package crawler
 import (
 	"sync/atomic"
 
-	"github.com/Autumn-27/artex/internal/rscan/model"
+	"github.com/coldrainh/yuanshi/internal/rscan/model"
 )
 
 // maxDoneLog 是完成页面日志的条数上限 (约 20 MB)。满了新来的页面不再登记,

@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Autumn-27/artex/db"
+	"github.com/coldrainh/yuanshi/db"
 )
 
 // 意图块、资产块、工作目录、启动指令 —— 这些是 worker 执行漏洞挖掘的**全部依据**。

@@ -3,8 +3,8 @@ package scanner
 import (
 	"context"
 
-	"github.com/Autumn-27/artex/internal/rscan/detect"
-	"github.com/Autumn-27/artex/internal/rscan/model"
+	"github.com/coldrainh/yuanshi/internal/rscan/detect"
+	"github.com/coldrainh/yuanshi/internal/rscan/model"
 )
 
 // probeGroups 是短探针的分组。

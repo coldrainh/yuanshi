@@ -15,11 +15,11 @@ import (
 // 不返回 401、不设置 WWW-Authenticate 或任何 X-Artex-* 头，让扫描器以为这里没有
 // 值得记录的 Web 服务，从而不会把该实例标记进测绘库、也不会被针对性探测。
 //
-// 令牌来源（见 config.AccessToken）：环境变量 ARTEX_ACCESS_TOKEN，或 config.json
+// 令牌来源（见 config.AccessToken）：环境变量 YUANSHI_ACCESS_TOKEN，或 config.json
 // 的 access_token。二者都为空时门卫关闭，行为与之前完全一致。设为 "auto" 时，启动
 // 阶段由调用方用 RandomAccessToken() 生成一个每次启动都不同的随机令牌并打印。
 const (
-	accessTokenCookie = "artex_access_token"
+	accessTokenCookie = "yuanshi_access_token"
 	accessTokenHeader = "X-Artex-Access-Token"
 	accessTokenQuery  = "access_token"
 	accessTokenTTL    = 12 * time.Hour

@@ -11,8 +11,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Autumn-27/artex/db"
-	"github.com/Autumn-27/artex/mcphttp"
+	"github.com/coldrainh/yuanshi/db"
+	"github.com/coldrainh/yuanshi/mcphttp"
 	"golang.org/x/crypto/bcrypt"
 )
 
@@ -159,7 +159,7 @@ func TestMCPServerAuthentication(t *testing.T) {
 	}
 	// The token is accepted from the Authorization header only.
 	r := httptest.NewRequest(http.MethodPost, mcpEndpointPath+"?token="+mcpTestReadToken, strings.NewReader(ping))
-	r.AddCookie(&http.Cookie{Name: "artex_token", Value: mcpTestReadToken})
+	r.AddCookie(&http.Cookie{Name: "yuanshi_token", Value: mcpTestReadToken})
 	w := httptest.NewRecorder()
 	s.Handler().ServeHTTP(w, r)
 	if w.Code != http.StatusUnauthorized {
@@ -567,7 +567,7 @@ func TestMCPServerPostgresEndToEnd(t *testing.T) {
 		return out.Token, out.Item.ID
 	}
 	connect := func(token string) (*mcphttp.Client, error) {
-		return mcphttp.New(context.Background(), "artex", srv.URL+mcpEndpointPath, map[string]string{"Authorization": "Bearer " + token}, false)
+		return mcphttp.New(context.Background(), "yuanshi", srv.URL+mcpEndpointPath, map[string]string{"Authorization": "Bearer " + token}, false)
 	}
 
 	// Disabled until an administrator turns it on.

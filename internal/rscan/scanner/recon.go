@@ -6,10 +6,10 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/Autumn-27/artex/internal/rscan/detect"
-	"github.com/Autumn-27/artex/internal/rscan/httpx"
-	"github.com/Autumn-27/artex/internal/rscan/model"
-	"github.com/Autumn-27/artex/internal/rscan/payload"
+	"github.com/coldrainh/yuanshi/internal/rscan/detect"
+	"github.com/coldrainh/yuanshi/internal/rscan/httpx"
+	"github.com/coldrainh/yuanshi/internal/rscan/model"
+	"github.com/coldrainh/yuanshi/internal/rscan/payload"
 )
 
 // Mode 是扫描器的工作模式。

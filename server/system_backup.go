@@ -18,7 +18,7 @@ import (
 	"sync"
 	"time"
 
-	pgdb "github.com/Autumn-27/artex/db"
+	pgdb "github.com/coldrainh/yuanshi/db"
 	"github.com/klauspost/compress/zstd"
 )
 
@@ -142,7 +142,7 @@ func (s *Server) backupExport(w http.ResponseWriter, r *http.Request) {
 		writeProductError(w, 409, "backup_active_tasks", "存在未暂停的运行中或排队中任务，请先暂停或等待任务完成后再下载备份", map[string]any{"count": active})
 		return
 	}
-	name := "artex-backup-" + time.Now().Format("20060102-150405") + ".tar.zst"
+	name := "yuanshi-backup-" + time.Now().Format("20060102-150405") + ".tar.zst"
 	w.Header().Set("Content-Type", "application/zstd")
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.Header().Set("Cache-Control", "no-store")

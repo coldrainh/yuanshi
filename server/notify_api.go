@@ -8,8 +8,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Autumn-27/artex/db"
-	"github.com/Autumn-27/artex/notify"
+	"github.com/coldrainh/yuanshi/db"
+	"github.com/coldrainh/yuanshi/notify"
 )
 
 // 本文件是推送功能的 HTTP 接口。全部路由挂在 requireAuth 之后（见 Handler()），
@@ -449,7 +449,7 @@ func notifyTestMessage(baseURL string) notify.Message {
 			VulnClass: "连通性测试",
 			Severity:  "low",
 			Summary:   "这是 ARTEX 推送渠道的测试消息，收到即表示该渠道配置可用。",
-			Assets:    []string{"artex.example.com"},
+			Assets:    []string{"yuanshi.example.com"},
 			DetailURL: baseURL,
 		}},
 		HomeURL: baseURL,

@@ -45,7 +45,7 @@ const RankActive = int(^uint(0)>>1) - 1
 var ErrExhausted = errors.New("LLM 轮询：所有配置均不可用")
 
 // sameModelRetryDelay 是同一条链上「连续两个成员其实是同一个模型」时，两次尝试
-// 之间的固定间隔。默认 2s，可用 ARTEX_LLM_SAME_MODEL_RETRY_MS 覆盖（0 = 关）。
+// 之间的固定间隔。默认 2s，可用 YUANSHI_LLM_SAME_MODEL_RETRY_MS 覆盖（0 = 关）。
 //
 // 为什么需要：多个 profile 指向同一个 model 时（例如 4 个 profile 都是
 // deepseek-v4.1-flash-free），所谓「故障转移」只是把同一个请求在几秒内连打给同一个
@@ -55,7 +55,7 @@ const defaultSameModelRetryDelay = 2 * time.Second
 
 // sameModelRetryDelay 解析环境变量覆盖值（毫秒，0 = 关闭，上限 1 分钟）。
 func sameModelRetryDelay() time.Duration {
-	raw := strings.TrimSpace(os.Getenv("ARTEX_LLM_SAME_MODEL_RETRY_MS"))
+	raw := strings.TrimSpace(os.Getenv("YUANSHI_LLM_SAME_MODEL_RETRY_MS"))
 	if raw == "" {
 		return defaultSameModelRetryDelay
 	}

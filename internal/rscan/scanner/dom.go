@@ -6,10 +6,10 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/Autumn-27/artex/internal/rscan/detect"
-	"github.com/Autumn-27/artex/internal/rscan/model"
-	"github.com/Autumn-27/artex/internal/rscan/payload"
-	"github.com/Autumn-27/artex/internal/rscan/verify"
+	"github.com/coldrainh/yuanshi/internal/rscan/detect"
+	"github.com/coldrainh/yuanshi/internal/rscan/model"
+	"github.com/coldrainh/yuanshi/internal/rscan/payload"
+	"github.com/coldrainh/yuanshi/internal/rscan/verify"
 )
 
 // 单个页面最多测试的参数名数量。浏览器访问是整轮扫描里最贵的操作,

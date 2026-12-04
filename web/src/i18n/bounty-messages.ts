@@ -224,8 +224,8 @@ export const bountyMessages = {
     "Could not read or save bounty data (HTTP {{status}}).",
   ],
   "bounty.error.session_required_http": [
-    "请重新登录 ARTEX（HTTP {{status}}）。",
-    "Sign in to ARTEX again (HTTP {{status}}).",
+    "请重新登录 YuanShi（HTTP {{status}}）。",
+    "Sign in to YuanShi again (HTTP {{status}}).",
   ],
   "bounty.error.access_denied_http": [
     "此操作的访问请求被拒绝（HTTP {{status}}）。",
@@ -240,8 +240,8 @@ export const bountyMessages = {
     "Gateway request failed (HTTP {{status}}).",
   ],
   "bounty.error.service_unavailable_http": [
-    "ARTEX 服务暂时不可用（HTTP {{status}}）。",
-    "ARTEX is temporarily unavailable (HTTP {{status}}).",
+    "YuanShi 服务暂时不可用（HTTP {{status}}）。",
+    "YuanShi is temporarily unavailable (HTTP {{status}}).",
   ],
   "bounty.error.request_failed": ["赏金请求失败。", "Bounty request failed."],
   "bounty.error.request_failed_http": ["赏金请求失败（HTTP {{status}}）。", "Bounty request failed (HTTP {{status}})."],

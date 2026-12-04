@@ -12,7 +12,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/Autumn-27/artex/internal/rscan/model"
+	"github.com/coldrainh/yuanshi/internal/rscan/model"
 )
 
 // CharSet 描述哪些字符在回显中原样存活。detect.Survival 实现了它。

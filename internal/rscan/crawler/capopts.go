@@ -3,7 +3,7 @@ package crawler
 import (
 	"fmt"
 
-	"github.com/Autumn-27/artex/internal/rscan/report"
+	"github.com/coldrainh/yuanshi/internal/rscan/report"
 )
 
 // 可调的固定上限 (高级选项)。

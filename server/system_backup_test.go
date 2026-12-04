@@ -13,7 +13,7 @@ import (
 	"testing"
 	"time"
 
-	pgdb "github.com/Autumn-27/artex/db"
+	pgdb "github.com/coldrainh/yuanshi/db"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/stdlib"
 )
@@ -70,11 +70,11 @@ func TestBackupExportRestoreRoundTrip(t *testing.T) {
 		t.Skipf("no database config (%v)", err)
 	}
 	suffix := fmt.Sprintf("%d", time.Now().UnixNano())
-	sourceDSN := scratchDSN(t, base, "artex_backup_src_"+suffix)
-	targetDSN := scratchDSN(t, base, "artex_backup_dst_"+suffix)
+	sourceDSN := scratchDSN(t, base, "yuanshi_backup_src_"+suffix)
+	targetDSN := scratchDSN(t, base, "yuanshi_backup_dst_"+suffix)
 
 	sourceDir, sourceSkills := t.TempDir(), t.TempDir()
-	t.Setenv("ARTEX_PG_DSN", sourceDSN)
+	t.Setenv("YUANSHI_PG_DSN", sourceDSN)
 	source, err := NewManager(sourceDir, "127.0.0.1:0")
 	if err != nil {
 		t.Skipf("postgres unavailable (%v)", err)
@@ -123,7 +123,7 @@ func TestBackupExportRestoreRoundTrip(t *testing.T) {
 	}
 
 	targetDir, targetSkills := t.TempDir(), t.TempDir()
-	t.Setenv("ARTEX_PG_DSN", targetDSN)
+	t.Setenv("YUANSHI_PG_DSN", targetDSN)
 	target, err := NewManager(targetDir, "")
 	if err != nil {
 		t.Fatal(err)
@@ -288,8 +288,8 @@ func TestBackupRestoreWindowsPathsAndPausesUnpausedTasks(t *testing.T) {
 		t.Skipf("no database config (%v)", err)
 	}
 	suffix := fmt.Sprintf("%d", time.Now().UnixNano())
-	srcDSN := scratchDSN(t, base, "artex_backup_win_src_"+suffix)
-	dstDSN := scratchDSN(t, base, "artex_backup_win_dst_"+suffix)
+	srcDSN := scratchDSN(t, base, "yuanshi_backup_win_src_"+suffix)
+	dstDSN := scratchDSN(t, base, "yuanshi_backup_win_dst_"+suffix)
 
 	src, err := pgdb.Open(srcDSN)
 	if err != nil {
@@ -321,8 +321,8 @@ func TestBackupRestoreWindowsPathsAndPausesUnpausedTasks(t *testing.T) {
 		id   int64
 		path string
 	}{
-		{activeTask.ID, `C:\artex\data\archives\tasks\win-1.tar.zst`},
-		{doneTask.ID, `C:\artex\data-old\archives\tasks\prefix-collision.tar.zst`},
+		{activeTask.ID, `C:\yuanshi\data\archives\tasks\win-1.tar.zst`},
+		{doneTask.ID, `C:\yuanshi\data-old\archives\tasks\prefix-collision.tar.zst`},
 		{otherTask.ID, `/app/data/archives/tasks/already-linux.tar.zst`},
 	} {
 		if _, err := src.Exec(`INSERT INTO task_archives(task_id, state, archive_path) VALUES ($1, 'ready', $2)`, row.id, row.path); err != nil {
@@ -354,7 +354,7 @@ func TestBackupRestoreWindowsPathsAndPausesUnpausedTasks(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer dst.Close()
-	move := pgdb.PathPrefixMove{From: `C:\artex\data`, FromSeparator: `\`, To: `/app/data`, ToSeparator: `/`}
+	move := pgdb.PathPrefixMove{From: `C:\yuanshi\data`, FromSeparator: `\`, To: `/app/data`, ToSeparator: `/`}
 	if err := dst.RestoreTables(context.Background(), dumped, move); err != nil {
 		t.Fatal(err)
 	}
@@ -376,7 +376,7 @@ func TestBackupRestoreWindowsPathsAndPausesUnpausedTasks(t *testing.T) {
 	}
 	for id, want := range map[int64]string{
 		activeTask.ID: `/app/data/archives/tasks/win-1.tar.zst`,
-		doneTask.ID:   `C:\artex\data-old\archives\tasks\prefix-collision.tar.zst`,
+		doneTask.ID:   `C:\yuanshi\data-old\archives\tasks\prefix-collision.tar.zst`,
 		otherTask.ID:  `/app/data/archives/tasks/already-linux.tar.zst`,
 	} {
 		var got string
