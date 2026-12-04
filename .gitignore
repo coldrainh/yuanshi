@@ -51,6 +51,14 @@ Thumbs.db
 /yuanshi.bak*
 # 运行时日志
 /yuanshi.log
+# 改名前的旧产物（artex → yuanshi），只在本机留档
+/artex
+/artex.bak*
+/artex.log
+/artex.new*
+/artex.old
+/artex.failed
+/artex.upgrade.json
 # 沙箱/CI 里把 GOCACHE 指到工作区时的构建缓存
 /.gocache/
 /server/webui/dist/
