@@ -91,3 +91,62 @@ func TestUpdateUserAgent(t *testing.T) {
 		})
 	}
 }
+
+// 配了令牌就必须带上 Authorization 头，否则等于没配。
+func TestFetchLatestSendsToken(t *testing.T) {
+	var got string
+	client := &http.Client{Transport: releaseTransport(func(r *http.Request) (*http.Response, error) {
+		got = r.Header.Get("Authorization")
+		body := `{"tag_name":"v0.3.32","assets":[]}`
+		return &http.Response{
+			StatusCode: http.StatusOK,
+			Body:       io.NopCloser(strings.NewReader(body)),
+		}, nil
+	})}
+	if _, err := FetchLatestWithToken(context.Background(), client, "ghp_example"); err != nil {
+		t.Fatalf("FetchLatestWithToken: %v", err)
+	}
+	if got != "Bearer ghp_example" {
+		t.Fatalf("Authorization = %q, want %q", got, "Bearer ghp_example")
+	}
+}
+
+// 匿名时不能带 Authorization（带了反而会被 GitHub 按无效票据拒）。
+func TestFetchLatestAnonymousSendsNoToken(t *testing.T) {
+	var got string
+	client := &http.Client{Transport: releaseTransport(func(r *http.Request) (*http.Response, error) {
+		got = r.Header.Get("Authorization")
+		return &http.Response{
+			StatusCode: http.StatusOK,
+			Body:       io.NopCloser(strings.NewReader(`{"tag_name":"v0.3.32","assets":[]}`)),
+		}, nil
+	})}
+	if _, err := FetchLatest(context.Background(), client); err != nil {
+		t.Fatalf("FetchLatest: %v", err)
+	}
+	if got != "" {
+		t.Fatalf("匿名请求不该带 Authorization，实际 %q", got)
+	}
+}
+
+// 令牌无效（401）要和"没配令牌"分开说：前者该去改令牌，后者该去补配额。
+func TestFetchLatestInvalidTokenMessage(t *testing.T) {
+	client := &http.Client{Transport: releaseTransport(func(*http.Request) (*http.Response, error) {
+		return &http.Response{StatusCode: http.StatusUnauthorized, Body: io.NopCloser(strings.NewReader("{}"))}, nil
+	})}
+	_, err := FetchLatestWithToken(context.Background(), client, "bad")
+	if err == nil || !strings.Contains(err.Error(), "令牌") {
+		t.Fatalf("401 应提示令牌无效，实际: %v", err)
+	}
+}
+
+// 限流提示要按"有没有配令牌"给出不同的下一步。
+func TestFetchLatestRateLimitMessageMentionsToken(t *testing.T) {
+	client := &http.Client{Transport: releaseTransport(func(*http.Request) (*http.Response, error) {
+		return &http.Response{StatusCode: http.StatusForbidden, Body: io.NopCloser(strings.NewReader("{}"))}, nil
+	})}
+	_, err := FetchLatest(context.Background(), client)
+	if err == nil || !strings.Contains(err.Error(), "令牌") {
+		t.Fatalf("匿名限流应提示可配置令牌，实际: %v", err)
+	}
+}

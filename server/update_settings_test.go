@@ -83,7 +83,7 @@ func TestUpdateSettingsHTTPPersistence(t *testing.T) {
 		if err := json.Unmarshal(r.Body.Bytes(), &got); err != nil || got != want {
 			t.Fatalf("GET: %+v %v", got, err)
 		}
-		client, effective, err := fresh.updateClient()
+		client, effective, _, err := fresh.updateClient()
 		if err != nil {
 			t.Fatal(err)
 		}

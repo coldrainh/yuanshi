@@ -699,6 +699,12 @@ export const settingsMessages = {
     "独立出口代理，仅用于检查版本和下载更新，支持 HTTP / HTTPS / SOCKS5。留空保存后直连；不影响任务、网络搜索或 LLM 的代理。",
     "A separate outbound proxy for version checks and update downloads, supporting HTTP / HTTPS / SOCKS5. Clear and save for a direct connection. Task, web search and LLM proxies are unaffected.",
   ],
+  "settings.updateGithubToken": ["GitHub 令牌（可选）", "GitHub token (optional)"],
+  "settings.updateGithubTokenPlaceholder": ["留空则匿名访问", "Leave empty for anonymous access"],
+  "settings.updateGithubTokenHelp": [
+    "匿名查询 GitHub 接口是每 IP 每小时 60 次，在 NAT 或共享代理后面容易被别人耗光，表现为\"从没查过却报限流\"。填写只读令牌后升到 5000 次。只需要读取公开仓库的权限，不会用于其他用途。",
+    "Anonymous GitHub API access allows 60 requests per IP per hour, which is easily exhausted behind NAT or a shared proxy — you may see rate-limit errors without ever having checked. A read-only token raises this to 5,000. Only public-repository read access is needed; it is used for nothing else.",
+  ],
   "settings.unsavedUpdateNetwork": [
     "修改尚未保存，保存后将自动检查更新。",
     "Unsaved changes. Saving will automatically check for updates.",

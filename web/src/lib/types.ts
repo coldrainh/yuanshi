@@ -1909,6 +1909,13 @@ export interface RepeaterSendResponse {
 
 export interface UpdateSettings {
   proxy: string;
+  /**
+   * 可选的只读 GitHub 令牌，用来提升 api.github.com 的配额。
+   *
+   * 匿名是每 IP 每小时 60 次，按出口 IP 计算 —— 在 NAT、企业网关、共享代理
+   * 后面很容易被别人耗光，表现为"我从没查过却报限流"。配了它升到 5000 次。
+   */
+  github_token: string;
 }
 
 /** GET /api/update/check —— 当前版本与 GitHub 最新正式版的比较结果。 */

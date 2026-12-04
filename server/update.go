@@ -81,7 +81,7 @@ var relCache = &releaseCache{}
 //
 // 取数期间一直持有锁：并发请求会排队等同一次查询的结果，而不是各自去打 GitHub
 // （页面刚加载时多个标签页同时来查，正是最容易触发限流的时刻）。
-func (c *releaseCache) get(ctx context.Context, client *http.Client, force bool, network string) (*selfupdate.Release, error) {
+func (c *releaseCache) get(ctx context.Context, client *http.Client, force bool, network, token string) (*selfupdate.Release, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 
@@ -97,7 +97,9 @@ func (c *releaseCache) get(ctx context.Context, client *http.Client, force bool,
 
 	fetch := c.fetch
 	if fetch == nil {
-		fetch = selfupdate.FetchLatest
+		fetch = func(ctx context.Context, cl *http.Client) (*selfupdate.Release, error) {
+			return selfupdate.FetchLatestWithToken(ctx, cl, token)
+		}
 	}
 	ctx, cancel := context.WithTimeout(ctx, releaseTimeout)
 	defer cancel()
@@ -228,13 +230,13 @@ func (s *Server) updateCheck(w http.ResponseWriter, r *http.Request) {
 
 	// 顶栏提示走缓存（默认）；用户点"检查更新"时带 force=1 强制回源。
 	force := r.URL.Query().Get("force") != ""
-	client, network, err := s.updateClient()
+	client, network, token, err := s.updateClient()
 	if err != nil {
 		writeErr(w, http.StatusBadRequest, err.Error())
 		return
 	}
 	defer client.CloseIdleConnections()
-	rel, err := relCache.get(r.Context(), client, force, network)
+	rel, err := relCache.get(r.Context(), client, force, network, token)
 	if err != nil {
 		out["error"] = err.Error()
 		writeJSON(w, 200, out)
@@ -277,13 +279,13 @@ func (s *Server) updateApply(w http.ResponseWriter, r *http.Request) {
 	current := BuildVersion
 
 	// 走缓存：确保装上的就是用户在界面上看到并确认的那个版本。
-	client, network, err := s.updateClient()
+	client, network, token, err := s.updateClient()
 	if err != nil {
 		writeErr(w, http.StatusBadRequest, err.Error())
 		return
 	}
 	defer client.CloseIdleConnections()
-	rel, err := relCache.get(r.Context(), client, false, network)
+	rel, err := relCache.get(r.Context(), client, false, network, token)
 	if err != nil {
 		writeErr(w, 502, err.Error())
 		return

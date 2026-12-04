@@ -117,8 +117,21 @@ func checkURL(u *url.URL) error {
 	return nil
 }
 
-// FetchLatest 查询最新正式版。
+// FetchLatest 查询最新正式版（匿名请求）。
 func FetchLatest(ctx context.Context, c *http.Client) (*Release, error) {
+	return FetchLatestWithToken(ctx, c, "")
+}
+
+// FetchLatestWithToken 用可选的 GitHub token 查询最新正式版。
+//
+// 匿名访问 api.github.com 是**每 IP 每小时 60 次**。这条限制按出口 IP 计算，
+// 所以在 NAT、企业网关、共享代理后面很容易被别人耗光：扫描器突然报"限流"，
+// 而使用者自己一次都没查过。配一个只读 token 后额度升到每小时 5000 次，
+// 这类误报就没了。
+//
+// token 只需要 public_repo（读公开仓库的 Release）就够，甚至 classic 的
+// 无 scope token 也能查公开仓库。空字符串表示匿名。
+func FetchLatestWithToken(ctx context.Context, c *http.Client, token string) (*Release, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, latestURL, nil)
 	if err != nil {
 		return nil, err
@@ -128,6 +141,10 @@ func FetchLatest(ctx context.Context, c *http.Client) (*Release, error) {
 	}
 	req.Header.Set("Accept", "application/vnd.github+json")
 	httpidentity.Apply(req)
+	token = strings.TrimSpace(token)
+	if token != "" {
+		req.Header.Set("Authorization", "Bearer "+token)
+	}
 
 	resp, err := c.Do(req)
 	if err != nil {
@@ -136,9 +153,17 @@ func FetchLatest(ctx context.Context, c *http.Client) (*Release, error) {
 	defer resp.Body.Close()
 
 	switch {
+	case resp.StatusCode == http.StatusUnauthorized:
+		// 配了 token 却被拒：多半是 token 过期或没勾读公开仓库的权限。
+		// 与"没配 token"分开说，否则使用者会去反复重试而不是去改 token。
+		return nil, fmt.Errorf("GitHub 令牌无效或已过期，请检查更新设置里的令牌")
 	case resp.StatusCode == http.StatusForbidden, resp.StatusCode == http.StatusTooManyRequests:
 		// 未认证的 GitHub API 是每 IP 每小时 60 次，共用出口 IP 时很容易撞上。
-		return nil, fmt.Errorf("GitHub 接口限流（每小时 60 次），请稍后再试")
+		// 已认证是 5000 次；撞上说明是配额真的用完了，或者 token 权限不足。
+		if token != "" {
+			return nil, fmt.Errorf("GitHub 接口限流（已配置令牌，每小时 5000 次），请稍后再试")
+		}
+		return nil, fmt.Errorf("GitHub 接口限流（匿名每小时 60 次，可在更新设置里配置令牌提升到 5000 次）")
 	case resp.StatusCode == http.StatusNotFound:
 		return nil, fmt.Errorf("仓库 %s 不可访问或尚未发布正式版本", Repo)
 	case resp.StatusCode != http.StatusOK:

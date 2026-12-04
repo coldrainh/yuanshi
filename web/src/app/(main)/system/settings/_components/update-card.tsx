@@ -55,7 +55,9 @@ export function UpdateCard() {
   const [savingNetwork, setSavingNetwork] = React.useState(false);
   const [networkError, setNetworkError] = React.useState<{ key: string; cause: unknown } | null>(null);
   const streamRef = React.useRef<ReturnType<typeof openSSE> | null>(null);
-  const networkDirty = network?.proxy !== savedNetwork?.proxy;
+  const networkDirty =
+    network?.proxy !== savedNetwork?.proxy ||
+    network?.github_token !== savedNetwork?.github_token;
 
   React.useEffect(() => {
     let active = true;
@@ -110,6 +112,7 @@ export function UpdateCard() {
     try {
       const settings = await api.saveUpdateSettings({
         proxy: network.proxy,
+        github_token: network.github_token,
       });
       setNetwork(settings);
       setSavedNetwork(settings);
@@ -261,6 +264,7 @@ export function UpdateCard() {
                 onChange={(e) =>
                   network &&
                   setNetwork({
+                    ...network,
                     proxy: e.target.value,
                   })
                 }
@@ -275,6 +279,28 @@ export function UpdateCard() {
             </div>
             <FieldDescription className="text-xs">{t("settings.updateProxyHelp")}</FieldDescription>
             {networkDirty && <p className="text-xs text-muted-foreground">{t("settings.unsavedUpdateNetwork")}</p>}
+          </Field>
+          <Field data-disabled={busy || restarting || savingNetwork || !network}>
+            <FieldLabel htmlFor="update-github-token" className="text-sm font-normal text-muted-foreground">
+              {t("settings.updateGithubToken")}
+            </FieldLabel>
+            <Input
+              id="update-github-token"
+              type="password"
+              autoComplete="off"
+              spellCheck={false}
+              placeholder={t("settings.updateGithubTokenPlaceholder")}
+              value={network?.github_token ?? ""}
+              disabled={busy || restarting || savingNetwork || !network}
+              onChange={(e) =>
+                network &&
+                setNetwork({
+                  ...network,
+                  github_token: e.target.value,
+                })
+              }
+            />
+            <FieldDescription className="text-xs">{t("settings.updateGithubTokenHelp")}</FieldDescription>
             {networkError && (
               <p role="alert" className="text-xs text-destructive">
                 {t(networkError.key, { message: localizedError(networkError.cause, t) })}
