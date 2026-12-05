@@ -27,6 +27,7 @@ import { type ChartConfig, ChartContainer, ChartTooltip, ChartTooltipContent } f
 import { Progress } from "@/components/ui/progress";
 import { useLiveTranslation } from "@/i18n/use-live-translation";
 import { api } from "@/lib/api";
+import { buildDailyTokenTrend } from "@/lib/daily-token-usage";
 import type {
   Activity,
   Agent,
@@ -162,9 +163,9 @@ function SectionTitle({
 // ── page ─────────────────────────────────────────────────────────────────────
 
 export default function DashboardPage() {
-  const { t: translate } = useLiveTranslation();
+  const { t: translate, i18n } = useLiveTranslation();
   const dailyTrendConfig = {
-    input: { label: translate("overview.input"), color: "hsl(217 91% 60%)" },
+    uncachedInput: { label: translate("overview.uncachedInput"), color: "hsl(217 91% 60%)" },
     output: { label: translate("overview.output"), color: "hsl(263 70% 60%)" },
     cacheRead: { label: translate("overview.cacheRead"), color: "hsl(160 60% 45%)" },
   } satisfies ChartConfig;
@@ -533,7 +534,17 @@ export default function DashboardPage() {
     return [...m.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([date, v]) => ({ date: date.slice(5), ...v }));
   }, [usageStats, tokenDays, tokenTab, profileIdByName, defaultProfileId]);
 
-  const dailyTokenData = tokenVersion === "new" ? dailyTokenDataNew : dailyTokenDataOld;
+  const dailyUsage = tokenVersion === "new" ? dailyTokenDataNew : dailyTokenDataOld;
+  const { chartData: dailyTokenData, cacheHitRate } = React.useMemo(
+    () => buildDailyTokenTrend(dailyUsage),
+    [dailyUsage],
+  );
+  const cacheHitLabel =
+    cacheHitRate === null
+      ? "—"
+      : new Intl.NumberFormat(i18n.resolvedLanguage, { style: "percent", maximumFractionDigits: 2 }).format(
+          cacheHitRate,
+        );
 
   // activity kind label
   function kindLabel(a: Activity): string {
@@ -795,7 +806,7 @@ export default function DashboardPage() {
                   {
                     label: translate("overview.uncachedInput"),
                     value: displayedTokens.input - displayedTokens.cacheRead,
-                    barColor: dailyTrendConfig.input.color!,
+                    barColor: dailyTrendConfig.uncachedInput.color,
                     text: "text-blue-400",
                   },
                   {
@@ -829,30 +840,13 @@ export default function DashboardPage() {
                 });
               })()}
             </div>
-
-            {/* Cache hit rate */}
-            {(() => {
-              // input 已含缓存 → 命中率 = 缓存命中 / 总输入。
-              const denominator = displayedTokens.input;
-              const hitPct = denominator > 0 ? Math.round((displayedTokens.cacheRead / denominator) * 100) : 0;
-              return (
-                <div className="flex items-center justify-between rounded-lg border bg-muted/20 px-3 py-2 text-[10px]">
-                  <span className="text-muted-foreground">{translate("overview.cacheHitRate")}</span>
-                  <span
-                    className={cn("font-semibold tabular-nums", hitPct > 50 ? "text-emerald-400" : "text-amber-400")}
-                  >
-                    {hitPct}%
-                  </span>
-                </div>
-              );
-            })()}
           </div>
 
           {/* Right: daily bar chart */}
           <div className="flex min-h-0 flex-col">
-            <div className="mb-2 flex items-center justify-between">
+            <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
               <div className="flex gap-3 text-[9px] text-muted-foreground">
-                {(["input", "output", "cacheRead"] as const).map((k) => (
+                {(["uncachedInput", "output", "cacheRead"] as const).map((k) => (
                   <span key={k} className="flex items-center gap-1">
                     <span
                       className="inline-block size-2 rounded-sm"
@@ -887,6 +881,10 @@ export default function DashboardPage() {
                   </button>
                 ))}
               </div>
+            </div>
+            <div className="mb-2 flex items-center justify-end gap-2 text-[10px] text-muted-foreground">
+              <span>{translate("overview.cacheHitRate")}</span>
+              <span className="font-semibold text-foreground tabular-nums">{cacheHitLabel}</span>
             </div>
 
             {dailyTokenData.length === 0 ? (
@@ -932,7 +930,7 @@ export default function DashboardPage() {
                       />
                     }
                   />
-                  <Bar dataKey="input" stackId="1" fill="var(--color-input)" radius={[0, 0, 0, 0]} />
+                  <Bar dataKey="uncachedInput" stackId="1" fill="var(--color-uncachedInput)" radius={[0, 0, 0, 0]} />
                   <Bar dataKey="output" stackId="1" fill="var(--color-output)" radius={[0, 0, 0, 0]} />
                   <Bar dataKey="cacheRead" stackId="1" fill="var(--color-cacheRead)" radius={[4, 4, 0, 0]} />
                 </BarChart>

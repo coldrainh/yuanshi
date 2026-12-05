@@ -188,7 +188,7 @@ test("bounty errors explain storage, authentication, and HTTP failures", async (
   const { ApiError } = load(`${base}/src/lib/api.ts`);
   const errors = [
     new ApiError("Database unavailable", "bounty_storage", undefined, 503),
-    new ApiError("Expired ARTEX session", "token_expired", undefined, 401),
+    new ApiError("Expired YuanShi session", "token_expired", undefined, 401),
     new ApiError("Not found", undefined, undefined, 404),
     new ApiError("Program not found", "bounty_not_found", undefined, 404),
     new ApiError("Gateway timeout", undefined, undefined, 504),
@@ -199,21 +199,21 @@ test("bounty errors explain storage, authentication, and HTTP failures", async (
   const messages = {
     en: [
       "Could not read or save bounty data (HTTP 503).",
-      "Sign in to ARTEX again (HTTP 401).",
+      "Sign in to YuanShi again (HTTP 401).",
       "This bounty operation is unavailable (HTTP 404).",
       "This record could not be found.",
       "Gateway request failed (HTTP 504).",
-      "ARTEX is temporarily unavailable (HTTP 503).",
+      "YuanShi is temporarily unavailable (HTTP 503).",
       "The token expired. Generate and save a replacement.",
       "Bounty request failed.",
     ],
     "zh-CN": [
       "赏金数据暂时无法读取或保存（HTTP 503）。",
-      "请重新登录 ARTEX（HTTP 401）。",
+      "请重新登录 YuanShi（HTTP 401）。",
       "无法访问此赏金操作（HTTP 404）。",
       "找不到该记录。",
       "网关请求失败（HTTP 504）。",
-      "ARTEX 服务暂时不可用（HTTP 503）。",
+      "YuanShi 服务暂时不可用（HTTP 503）。",
       "Token 已过期，请生成并保存新 Token。",
       "赏金请求失败。",
     ],
