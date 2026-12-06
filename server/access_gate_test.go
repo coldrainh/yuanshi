@@ -36,7 +36,7 @@ func TestAccessTokenGateRejectsWithoutToken(t *testing.T) {
 		if body := w.Body.String(); body != "404 page not found\n" {
 			t.Fatalf("%s: unexpected body %q", path, body)
 		}
-		// 无指纹：不得出现 WWW-Authenticate、X-Artex-* 等任何暴露身份的头。
+		// 无指纹：不得出现 WWW-Authenticate、X-Yuanshi-* 等任何暴露身份的头。
 		if hdr := w.Header().Get("WWW-Authenticate"); hdr != "" {
 			t.Fatalf("%s: leaked WWW-Authenticate %q", path, hdr)
 		}

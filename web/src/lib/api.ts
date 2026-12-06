@@ -165,7 +165,7 @@ export async function apiFetch(input: string, init?: RequestInit): Promise<Respo
   if (basicAuthReloading) throw new Error("访问验证已过期，正在重新验证");
   const response = await fetch(input, init);
   if (basicAuthReloading) throw new Error("访问验证已过期，正在重新验证");
-  if (response.status === 401 && response.headers.get("X-Artex-Auth") === "basic") {
+  if (response.status === 401 && response.headers.get("X-Yuanshi-Auth") === "basic") {
     basicAuthReloading = true;
     window.location.reload();
     throw new Error("访问验证已过期，正在重新验证");
@@ -460,7 +460,8 @@ export const api = {
       headers: token ? { Authorization: `Bearer ${token}` } : {},
     });
     if (!response.ok) {
-      const code = response.headers.get("X-Artex-Error-Code") ?? (response.status === 409 ? "backup_busy" : undefined);
+      const code =
+        response.headers.get("X-Yuanshi-Error-Code") ?? (response.status === 409 ? "backup_busy" : undefined);
       throw new ApiError(`HEAD /system/backup/export: ${response.status}`, code);
     }
     const a = document.createElement("a");

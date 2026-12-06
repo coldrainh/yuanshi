@@ -102,8 +102,8 @@ func TestBackupExportRestoreRoundTrip(t *testing.T) {
 	for _, method := range []string{"HEAD", "GET"} {
 		blocked := httptest.NewRecorder()
 		exporter.backupExport(blocked, httptest.NewRequest(method, "/api/system/backup/export", nil))
-		if blocked.Code != 409 || blocked.Header().Get("X-Artex-Error-Code") != "backup_active_tasks" {
-			t.Fatalf("%s with active task: status=%d header=%q body=%s", method, blocked.Code, blocked.Header().Get("X-Artex-Error-Code"), blocked.Body.String())
+		if blocked.Code != 409 || blocked.Header().Get("X-Yuanshi-Error-Code") != "backup_active_tasks" {
+			t.Fatalf("%s with active task: status=%d header=%q body=%s", method, blocked.Code, blocked.Header().Get("X-Yuanshi-Error-Code"), blocked.Body.String())
 		}
 	}
 	if _, err := source.pg.Exec(`UPDATE tasks SET paused=true, pause_reason='paused_by_user' WHERE id=$1`, task.ID); err != nil {

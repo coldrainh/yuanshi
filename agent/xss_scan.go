@@ -129,7 +129,7 @@ func xssScanBudget(budget time.Duration, rate float64) int {
 
 // xssScan exposes the bundled rscan XSS engine as a per-task tool. It runs the
 // engine synchronously (a scan can take minutes) and records every finding via
-// the task's FindingRecorder, reusing ARTEX's existing evidence pipeline.
+// the task's FindingRecorder, reusing YuanShi's existing evidence pipeline.
 func (t *ToolSet) xssScan() actool.CoreTool {
 	return writeTool("xss_scan",
 		"对任务授权范围内的目标运行 XSS 扫描（反射型、DOM 型、存储型、客户端模板注入），结果自动登记为漏洞。\n"+
@@ -562,7 +562,7 @@ func hostInScopes(host string, scopes []db.TaskScope) bool {
 	return false
 }
 
-// recordXSSFinding 把单条 rscan 发现写进 ARTEX 的漏洞管线。
+// recordXSSFinding 把单条 rscan 发现写进 YuanShi 的漏洞管线。
 func (t *ToolSet) recordXSSFinding(ctx context.Context, f *model.Finding) (*db.RecordedFinding, error) {
 	input := db.RecordFindingInput{
 		TaskID:        t.taskID,

@@ -126,7 +126,7 @@ func (s *Server) backupExport(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !backupMu.TryLock() {
-		w.Header().Set("X-Artex-Error-Code", "backup_busy")
+		w.Header().Set("X-Yuanshi-Error-Code", "backup_busy")
 		writeProductError(w, 409, "backup_busy", "已有备份或恢复正在进行", nil)
 		return
 	}
@@ -138,7 +138,7 @@ func (s *Server) backupExport(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if active > 0 {
-		w.Header().Set("X-Artex-Error-Code", "backup_active_tasks")
+		w.Header().Set("X-Yuanshi-Error-Code", "backup_active_tasks")
 		writeProductError(w, 409, "backup_active_tasks", "存在未暂停的运行中或排队中任务，请先暂停或等待任务完成后再下载备份", map[string]any{"count": active})
 		return
 	}

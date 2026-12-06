@@ -179,7 +179,7 @@ func TestMCPServerBypassesBasicAuthGate(t *testing.T) {
 
 	health := httptest.NewRecorder()
 	s.Handler().ServeHTTP(health, httptest.NewRequest(http.MethodGet, "/api/health", nil))
-	if health.Code != http.StatusUnauthorized || health.Header().Get("X-Artex-Auth") != "basic" {
+	if health.Code != http.StatusUnauthorized || health.Header().Get("X-Yuanshi-Auth") != "basic" {
 		t.Fatalf("gate should still protect /api: status=%d", health.Code)
 	}
 	ping := `{"jsonrpc":"2.0","id":1,"method":"ping"}`

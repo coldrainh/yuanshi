@@ -80,7 +80,6 @@ export const overviewMessages = {
   ],
   "overview.deleting": ["删除中", "Deleting"],
   "overview.confirmDelete": ["确认删除", "Confirm deletion"],
-  "overview.input": ["输入", "Input"],
   "overview.output": ["输出", "Output"],
   "overview.cacheRead": ["缓存读", "Cache read"],
   "overview.secondsAgo": ["{{count}}s 前", "{{count}}s ago"],

@@ -69,7 +69,7 @@ func readIntigritiPublicExclusions(ctx context.Context, client HTTPDoer, rawURL 
 	}
 	req.Header.Set("Accept", "text/html")
 	req.Header.Set("Accept-Language", "en")
-	req.Header.Set("User-Agent", "ARTEX public program policy reader")
+	req.Header.Set("User-Agent", "YuanShi public program policy reader")
 	resp, err := client.Do(req)
 	if err != nil {
 		return "", err

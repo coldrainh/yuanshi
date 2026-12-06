@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# ARTEX cross-platform release builder.
+# YuanShi cross-platform release builder.
 #
 # The default mode builds one target and embeds the already-exported frontend.
 # `./build.sh --release` builds and packages all supported desktop/server targets.
@@ -9,7 +9,7 @@
 #   YUANSHI_TARGET_ARCH=amd64           One target arch in single-target mode.
 #   YUANSHI_TARGETS=linux/amd64,...     Comma-separated targets for multi-target mode.
 #   YUANSHI_BUILD_VERSION=v0.3.3        Version embedded in the binary and archive name.
-#   YUANSHI_OUTPUT=/path/to/artex       Explicit binary path in single-target mode.
+#   YUANSHI_OUTPUT=/path/to/yuanshi     Explicit binary path in single-target mode.
 #   YUANSHI_OUTPUT_DIR=dist             Directory for default binary paths.
 #   YUANSHI_PACKAGE=1                   Create a zip archive for each target.
 #   YUANSHI_PACKAGE_DIR=dist            Directory for release archives.
@@ -174,7 +174,7 @@ package_binary() {
   mkdir -p "$package_root"
   cp "$binary" "$package_root/"
   # 守护启动脚本是正式入口：页面上的一键更新要靠它在进程退出后重新拉起，
-  # 直接跑 artex 本体的话更新完就再也起不来了。按目标系统只带对应的那一份。
+  # 直接跑 yuanshi 本体的话更新完就再也起不来了。按目标系统只带对应的那一份。
   if [ "$goos" = "windows" ]; then
     cp start.bat "$package_root/"
   else
