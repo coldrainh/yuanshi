@@ -38,15 +38,21 @@ update_docker(){
     ok "已将 YUANSHI_TAG 设为 ${tag}"
   fi
 
-  # 只动 artex：postgres 是固定的 16-alpine，不需要跟着升级（拉它纯属浪费带宽，
-  # 且大版本变动还会有兼容风险）。artex 声明了 depends_on postgres，所以带服务名
+  # 只动 yuanshi：postgres 是固定的 16-alpine，不需要跟着升级（拉它纯属浪费带宽，
+  # 且大版本变动还会有兼容风险）。yuanshi 声明了 depends_on postgres，所以带服务名
   # up 时若 pg 没起会自动拉起，已在跑的则原样保留、不重建。
-  info "拉取新镜像（仅 artex）…"
-  docker compose pull artex
-  info "重建并启动（artex 重启时自动迁移 schema）…"
-  docker compose up -d artex
+  local img
+  img="$(sed -n 's/^YUANSHI_IMAGE=//p' .env | head -1)"
+  img="${img:-yuanshi:local}"
+  info "准备镜像 ${img}…"
+  if ! docker compose pull yuanshi 2>/dev/null; then
+    info "镜像不在 Registry 中（本仓库不发布镜像），改为本地重建…"
+    docker build -t "$img" .
+  fi
+  info "重建并启动（yuanshi 重启时自动迁移 schema）…"
+  docker compose up -d yuanshi
   ok "更新完成 → http://localhost:8787"
-  info "查看日志：docker compose logs -f artex"
+  info "查看日志：docker compose logs -f yuanshi"
   info "清理旧镜像（可选）：docker image prune -f"
 }
 

@@ -46,8 +46,15 @@ install_docker(){
   else
     info "沿用已存在的 .env"
   fi
-  info "拉取镜像并启动…"
-  docker compose pull
+  # 本仓库不发布 Docker 镜像：能拉到就用，拉不到就本地构建同一个 tag。
+  local img
+  img="$(sed -n 's/^YUANSHI_IMAGE=//p' .env | head -1)"
+  img="${img:-yuanshi:local}"
+  info "准备镜像 ${img}…"
+  if ! docker compose pull yuanshi 2>/dev/null; then
+    info "镜像不在 Registry 中，改为本地构建…"
+    docker build -t "$img" .
+  fi
   docker compose up -d
   ok "启动完成 → http://localhost:8787"
   info "查看日志：docker compose logs -f yuanshi"
