@@ -233,6 +233,7 @@ func (s *Server) syncBounty(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		summaries = append(summaries, summary)
+		// chaos 不进自动建任务(见 db/bounty_tasks.go 的 bountyAutoTaskEligible)。
 		includeAutoTask = includeAutoTask || name != db.BountyProviderChaos
 	}
 	if len(summaries) == 0 {
@@ -295,6 +296,18 @@ func (s *Server) getBountyProgram(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, detail)
+}
+
+// bountyHasInScope reports whether the program exposes at least one in-scope asset
+// to test. A task built without one has no target at all: the agent gets an empty
+// scope and the description degrades to "请结合项目规则进行测试".
+func bountyHasInScope(detail db.BountyProgramDetail) bool {
+	for _, sc := range detail.Scopes {
+		if sc.Stance == "in" && strings.TrimSpace(sc.Item) != "" {
+			return true
+		}
+	}
+	return false
 }
 
 func bountyScopeToBlockRule(scope db.BountyScope) (taskInterceptRuleReq, bool) {
@@ -473,8 +486,11 @@ func (s *Server) launchBountyTask(w http.ResponseWriter, r *http.Request) {
 		writeBountyError(w, err)
 		return
 	}
-	if detail.Provider == db.BountyProviderChaos {
-		writeProductError(w, http.StatusBadRequest, "bounty_catalog_only", "This program is available as a read-only catalog entry.", nil)
+	if !bountyHasInScope(detail) {
+		// 没有 in-scope 资产就没有可测目标,建出来是个空任务。所有 provider 一致适用:
+		// Chaos 里 domains 为空、其它平台里被整条排除的项目都会走到这里。
+		writeProductError(w, http.StatusBadRequest, "bounty_no_scope",
+			"This program has no in-scope assets in the catalog.", nil)
 		return
 	}
 	task, taskErr := s.createTaskFromRequest(buildBountyTaskRequest(detail, bountyTaskOverrides{

@@ -83,8 +83,8 @@ export const bountyMessages = {
     "Check the full Out of scope and Severity assessment sections on the Intigriti program page before testing or reporting.",
   ],
   "bounty.chaosScopeNote": [
-    "请在项目原页查看规则和授权范围。",
-    "Check the original program page for its rules and authorized scope.",
+    "范围来自 Chaos 目录，只到一级域名，不含子域粒度的排除项；发起测试前请对照项目原页的规则与 Out of scope 清单。",
+    "Scope comes from the Chaos catalog at the root-domain level and carries no per-subdomain exclusions. Check the original program page and its Out of scope list before testing.",
   ],
   "bounty.showExcludedAssets": ["查看排除资产", "View excluded assets"],
   "bounty.launchTask": ["发起渗透任务", "Launch penetration task"],
@@ -255,9 +255,9 @@ export const bountyMessages = {
     "This public catalog is available without API credentials.",
   ],
   "bounty.error.bounty_invalid_request": ["请求无效。", "The request is invalid."],
-  "bounty.error.bounty_catalog_only": [
-    "此项目为只读目录条目。",
-    "This program is available as a read-only catalog entry.",
+  "bounty.error.bounty_no_scope": [
+    "该项目在目录里没有 in-scope 资产，建任务没有可测目标。请先在原项目页确认范围。",
+    "This program has no in-scope assets in the catalog, so a task would have nothing to test. Check the original program page for its scope.",
   ],
   "bounty.error.bounty_task_exists": [
     "该项目已创建过渗透任务，请直接打开已有任务。",

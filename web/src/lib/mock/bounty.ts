@@ -278,7 +278,7 @@ export function createMockBounty(seed: { bountyProviders: BountyProvider[]; boun
     if (resource === "programs" && method === "POST" && action === "launch-task") {
       const program = programs.find((row) => row.id === Number(id)) ?? fail("bounty_not_found");
       if (program.task_id !== null) fail("bounty_task_exists");
-      if (program.provider === "chaos") fail("bounty_catalog_only");
+      if (!program.scopes.some((scope) => scope.stance === "in" && scope.item.trim() !== "")) fail("bounty_no_scope");
       const taskID = 900 + program.id;
       program.task_id = taskID;
       return {

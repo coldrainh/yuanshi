@@ -86,6 +86,10 @@ type BountyAutoTaskCandidate struct {
 // into tasks: active bounty programs accepting submissions (or platforms that
 // do not publish a submission state), with at least one in-scope asset, and
 // without an existing task link.
+// 自动建任务对 chaos 保持排除，这是**有意**的授权边界，不是数据限制：chaos 的
+// domains 已经能提供 in-scope 一级域名（见 bounty/chaos.go），但那是聚合的第三方
+// 项目，授权在原平台上。无人逐个确认就对这些域名批量建任务，等于绕过授权前提。
+// 人工「一键建任务」不受此限——那里每个目标都由人点过一次。
 const bountyAutoTaskEligible = ` FROM bounty_programs p
 	LEFT JOIN bounty_program_tasks bt ON bt.program_id=p.id
 	WHERE bt.task_id IS NULL

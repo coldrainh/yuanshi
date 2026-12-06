@@ -143,3 +143,50 @@ func TestBuildBountyTaskRequestImportsScopes(t *testing.T) {
 		t.Fatalf("remark: %q", req.Remark)
 	}
 }
+
+func TestChaosDomainsBecomeTaskScopeAndClearTheInScopeGuard(t *testing.T) {
+	rewarded := true
+	detail := db.BountyProgramDetail{
+		BountyProgram: db.BountyProgram{
+			Name: "Acme", Provider: db.BountyProviderChaos,
+			ExternalID: "https://hackerone.example/acme", URL: "https://hackerone.example/acme",
+		},
+		Scopes: []db.BountyScope{
+			{Item: "acme.example", AssetType: "domain", Stance: "in", BountyEligible: &rewarded},
+			{Item: "acme-cdn.example", AssetType: "domain", Stance: "in", BountyEligible: &rewarded},
+		},
+	}
+	if !bountyHasInScope(detail) {
+		t.Fatal("chaos catalog domains must count as in-scope, otherwise one-click launch stays blocked")
+	}
+	req := buildBountyTaskRequest(detail, bountyTaskOverrides{})
+	if !strings.Contains(req.Description, "授权范围（In Scope）：") ||
+		!strings.Contains(req.Description, "- acme.example [domain]") ||
+		!strings.Contains(req.Description, "- acme-cdn.example [domain]") {
+		t.Fatalf("description: %q", req.Description)
+	}
+	if !strings.Contains(req.Description, "平台：chaos") {
+		t.Fatalf("description must name the provider: %q", req.Description)
+	}
+	// 目录条目没有 out-of-scope 条目，就不得凭空造拦截规则。
+	if len(req.InterceptRules) != 0 {
+		t.Fatalf("unexpected intercept rules: %+v", req.InterceptRules)
+	}
+}
+
+func TestBountyHasInScopeRejectsProgramsWithoutAssets(t *testing.T) {
+	for _, tt := range []struct {
+		name   string
+		detail db.BountyProgramDetail
+	}{
+		{"no scopes", db.BountyProgramDetail{}},
+		{"only out of scope", db.BountyProgramDetail{Scopes: []db.BountyScope{{Item: "x.example", Stance: "out"}}}},
+		{"blank in-scope item", db.BountyProgramDetail{Scopes: []db.BountyScope{{Item: "   ", Stance: "in"}}}},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			if bountyHasInScope(tt.detail) {
+				t.Fatal("expected no usable in-scope asset")
+			}
+		})
+	}
+}

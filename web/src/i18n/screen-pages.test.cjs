@@ -301,6 +301,7 @@ test("Chaos syncs without credentials and exposes a read-only catalog entry", ()
   request("PUT", "auto-task", { enabled: true, max_per_run: 1, worker_count: 0 });
   const sync = request("POST", "sync", { provider: "chaos" });
   assert.equal(sync.providers[0].state, "connected");
+  // Chaos 仍不进「自动」建任务（无人逐个确认的批量授权），但人工一键不受限。
   assert.equal(sync.auto_task, undefined);
 
   const { programs } = request("GET", "programs", {}, "provider=chaos");
@@ -308,7 +309,7 @@ test("Chaos syncs without credentials and exposes a read-only catalog entry", ()
   const { id, url, scopes } = request("GET", `programs/${programs[0].id}`);
   assert.equal(url, "https://meadow.example/security");
   assert.deepEqual(scopes, []);
-  assert.throws(() => request("POST", `programs/${id}/launch-task`), { code: "bounty_catalog_only" });
+  assert.throws(() => request("POST", `programs/${id}/launch-task`), { code: "bounty_no_scope" });
 });
 
 test("all task detail tabs render their English fixed UI", async () => {
