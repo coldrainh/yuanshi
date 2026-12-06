@@ -138,46 +138,45 @@ export function ProgramDetail({
                 </Alert>
               )}
               <ProgramExclusions program={detail} onShowExcluded={showExcludedAssets} />
-              {isChaos ? (
-                <ProgramOverview program={detail} />
-              ) : (
-                <Tabs
-                  value={tab}
-                  onValueChange={(value) => {
-                    setTab(value);
-                    setScopeFilter(emptyScopeFilter);
-                  }}
-                >
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <TabsList>
-                      {tabs.map((entry) => (
-                        <TabsTrigger key={entry} value={entry}>
-                          {bountyLabel(ui, "tab", entry)}
-                        </TabsTrigger>
-                      ))}
-                    </TabsList>
-                    {detail.task_id !== null ? (
-                      <Button size="sm" variant="outline" asChild>
-                        <Link href={`/function/tasks/detail?id=${detail.task_id}`}>
-                          <ExternalLinkIcon />
-                          {ui("bounty.openTask")}
-                        </Link>
-                      </Button>
-                    ) : (
-                      <Button size="sm" disabled={launching} onClick={() => void launchTask()}>
-                        <PlayIcon />
-                        {ui(launching ? "bounty.launchingTask" : "bounty.launchTask")}
-                      </Button>
-                    )}
-                  </div>
-                  <TabsContent value="overview">
-                    <ProgramOverview program={detail} />
-                  </TabsContent>
-                  <TabsContent value="scope">
-                    <ProgramScopes scopes={detail.scopes} filter={scopeFilter} onFilterChange={setScopeFilter} />
-                  </TabsContent>
-                </Tabs>
-              )}
+              {/* Chaos 曾经只渲染概览（没有范围、也就没有可测目标），把含「发起渗透任务」
+                  的整个 Tabs 块一起跳过了。现在 Chaos 的 domains 会落成 in-scope，两个标签
+                  与建任务按钮对它都成立，所以不再按 provider 分支。 */}
+              <Tabs
+                value={tab}
+                onValueChange={(value) => {
+                  setTab(value);
+                  setScopeFilter(emptyScopeFilter);
+                }}
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <TabsList>
+                    {tabs.map((entry) => (
+                      <TabsTrigger key={entry} value={entry}>
+                        {bountyLabel(ui, "tab", entry)}
+                      </TabsTrigger>
+                    ))}
+                  </TabsList>
+                  {detail.task_id !== null ? (
+                    <Button size="sm" variant="outline" asChild>
+                      <Link href={`/function/tasks/detail?id=${detail.task_id}`}>
+                        <ExternalLinkIcon />
+                        {ui("bounty.openTask")}
+                      </Link>
+                    </Button>
+                  ) : (
+                    <Button size="sm" disabled={launching} onClick={() => void launchTask()}>
+                      <PlayIcon />
+                      {ui(launching ? "bounty.launchingTask" : "bounty.launchTask")}
+                    </Button>
+                  )}
+                </div>
+                <TabsContent value="overview">
+                  <ProgramOverview program={detail} />
+                </TabsContent>
+                <TabsContent value="scope">
+                  <ProgramScopes scopes={detail.scopes} filter={scopeFilter} onFilterChange={setScopeFilter} />
+                </TabsContent>
+              </Tabs>
             </>
           )}
         </div>
