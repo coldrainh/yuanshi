@@ -1,0 +1,44 @@
+# 容器加固覆盖文件（可选）
+#
+# 用法：
+#   docker compose -f docker-compose.yml -f deploy/hardening.compose.yml up -d
+#
+# 设计原则：这一层只放「不会改变现有数据目录/权限语义」的控制项。
+# 会改动 uid 或挂载写权限的项都在下面注释着，考虑清楚再开——容器化部署
+# 一旦权限不对，表现是启动即失败或数据写不进去，比安全风险更容易让人回滚整层。
+#
+# 背景见 docs/产物溯源与运行时审计.md。
+
+services:
+  yuanshi:
+    # 1) 丢掉全部 capability。程序监听 8787/8788（>1024），不需要任何特权。
+    cap_drop:
+      - ALL
+    # 2) 禁止通过 setuid 提权（容器内本来就是 root 时，这条能挡住常见的
+    #    "root 降权再借 SUID 提回来" 的手法链）。
+    security_opt:
+      - no-new-privileges:true
+    # 3) 限制进程数：C2 落地后的第一件事通常是拉起驻留进程。
+    pids_limit: 512
+    # 4) 可写临时区收敛到 tmpfs；容器重启即清空，不给载荷留下驻留面。
+    tmpfs:
+      - /tmp:size=512m,mode=1777
+      - /var/tmp:size=256m,mode=1777
+    # 5) 与溯源闸门配套：下载物统一落这里（镜像内已创建），不出现在 PATH 上。
+    environment:
+      YUANSHI_QUARANTINE: /app/quarantine
+      YUANSHI_AUDIT_MODE: warn          # 观测期先用 warn，见文档「上线顺序」
+      YUANSHI_AUDIT_LOG: /app/data/audit/runtime.jsonl
+
+    # ── 以下两项会改变权限语义，确认后再打开 ────────────────────────────────
+    #
+    # read_only: true
+    #   根文件系统只读，配合上面两个 tmpfs。若容器内有别处需要落盘（例如
+    #   playwright 的缓存目录），会表现为运行期报错；先 `docker compose exec
+    #   yuanshi sh -c 'touch /app/x'` 之类试一遍再开。
+    #
+    # user: "10001:10001"
+    #   非 root 运行。前提是宿主机上先把数据目录交给这个 uid：
+    #     sudo chown -R 10001:10001 ./data
+    #   否则容器起来就写不了 SQLite / jwt.key。生产环境建议做，做完之后
+    #   容器内 RCE 不再是 root，横向到宿主绑定目录的门槛也会高很多。

@@ -40,6 +40,17 @@ COPY dist/${TARGETARCH}/yuanshi /app/yuanshi
 COPY start.sh /app/start.sh
 RUN chmod +x /app/yuanshi /app/start.sh
 COPY skills/ /app/skills/
+# 运行时审计钩子：Python 启动时由 site 模块自动导入（sitecustomize）。
+# 它观测 exec / memfd_create / socket.connect / pickle.find_class，
+# 默认只记录不拦截（YUANSHI_AUDIT_MODE=warn），要收紧再显式切 block。
+# 详见 docs/产物溯源与运行时审计.md。
+COPY deploy/sitecustomize.py /usr/local/lib/python3.12/site-packages/sitecustomize.py
+# 不可信产物隔离目录：下载物默认写这里，不给执行位。
+RUN mkdir -p /app/quarantine /app/data/audit \
+    && chmod 0755 /app/quarantine
+ENV YUANSHI_AUDIT_MODE=warn \
+    YUANSHI_QUARANTINE=/app/quarantine \
+    YUANSHI_AUDIT_LOG=/app/data/audit/runtime.jsonl
 # data/（SQLite + jwt.key）持久化点
 VOLUME ["/app/data"]
 EXPOSE 8787 8788
