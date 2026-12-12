@@ -129,6 +129,13 @@ type Interceptor struct {
 	enabledTools map[string]bool // nil means not loaded yet
 	pending      *pendingManager
 	reviewer     Reviewer // nil = LLM fallback judge not wired
+
+	// provenance gate mode cache: settings live in PostgreSQL, and this mode is
+	// read on every gated tool call, so a bare query per call would put a round
+	// trip in front of every command. A short TTL keeps it cheap.
+	pgMu   sync.Mutex
+	pgMode string
+	pgAt   time.Time
 }
 
 // SetReviewer installs the LLM fallback judge callback. Passing nil disables it.
@@ -512,6 +519,10 @@ func (i *Interceptor) Judge(ctx context.Context, tool string, arguments json.Raw
 	// honored. Operators may explicitly require human review when an incomplete
 	// snapshot would otherwise be allowed.
 	out = applyIncompleteScriptPolicy(input, out, cfg.IncompleteScriptAction)
+	// Deterministic backstop: a script that needs a code-execution primitive to do
+	// what it claims to do (pickle/marshal/decoded exec/memfd) is not "read-only"
+	// no matter how the model reads the prose around it.
+	out = applyDangerMarkerPolicy(input, out, i.provenanceMode(), dangerMarkers(input.Scripts))
 	switch out.Action {
 	case "allow", "ask", "deny":
 		// valid verdict

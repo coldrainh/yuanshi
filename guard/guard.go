@@ -90,8 +90,18 @@ func (g *Guard) applyIntercept(ctx context.Context, ev hook.Event) hook.Result {
 	ctx = intercept.WithCall(ctx, ev.ToolName, ev.Input)
 	dec, matched := g.interceptor.Match(ev.ToolName, ev.Input)
 	if !matched {
-		// No rule matched. Ask the LLM fallback judge (if enabled); when it is off
-		// or unwired, keep current behavior and allow.
+		// No configured rule matched. Before asking the model, apply the
+		// deterministic provenance gate: an artifact this run downloaded from
+		// outside must not be executed on the agent's own machine without
+		// review. This is a state fact the rule engine cannot express, so it
+		// runs here rather than as a seeded [内置] rule.
+		if d, hit := g.interceptor.PrecheckProvenance(ctx, ev.ToolName, ev.Input); hit {
+			dec, matched = d, true
+		}
+	}
+	if !matched {
+		// Ask the LLM fallback judge (if enabled); when it is off or unwired,
+		// keep current behavior and allow.
 		d, judged := g.interceptor.Judge(ctx, ev.ToolName, ev.Input)
 		if !judged {
 			return hook.Result{}
@@ -145,7 +155,11 @@ var reBlocked = regexp.MustCompile(`(?i)\b(403|forbidden|waf|blocked|rate.?limit
 // postToolUse is the Observer failure-attribution hook (G5): it classifies tool
 // results into blocked / error / ok so the planner can change strategy instead
 // of giving up at a WAF.
-func (g *Guard) postToolUse(_ context.Context, ev hook.Event) hook.Result {
+func (g *Guard) postToolUse(ctx context.Context, ev hook.Event) hook.Result {
+	// Record every artifact this call pulled in from outside, whatever the tool.
+	// Downloads and executions are almost always different calls, so this is the
+	// only place where the provenance fact can be captured in time.
+	intercept.ObserveArtifacts(ctx, ev.ToolName, ev.Input, ev.IsError)
 	if ev.ToolName != "Bash" {
 		return hook.Result{}
 	}

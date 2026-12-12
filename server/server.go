@@ -3909,10 +3909,21 @@ func (s *Server) settingsPayload() map[string]any {
 		"noa_compaction": s.m.NoaCompactionEnabled(),
 		// 漏洞 IM 推送的全局项。渠道本身是独立资源，走 /api/notify/* 管理；
 		// 这里只放「作用于全部渠道」的三项。
+		// 产物溯源闸门(off|ask|deny)。默认 ask：执行本次任务下载来的产物需要人审。
+		"provenance_gate":            provenanceGateMode(s.m),
 		"notify_enabled":             s.m.pg.GetBool(settingNotifyEnabled, true),
 		"notify_public_base_url":     notifyPublicBaseURL(s.m.pg),
 		"notify_digest_interval_min": notifyDigestIntervalMin(s.m.pg),
 	}
+}
+
+// provenanceGateMode 读产物溯源闸门的当前模式；interceptor 未初始化时返回
+// 与拦截层一致的默认值，避免设置页显示空值。
+func provenanceGateMode(m *Manager) string {
+	if m == nil || m.interceptor == nil {
+		return intercept.DefaultProvenanceGate
+	}
+	return m.interceptor.ProvenanceGateMode()
 }
 
 // notifyPublicBaseURL 读推送回链用的外部地址。
@@ -4002,6 +4013,8 @@ func (s *Server) putSettings(w http.ResponseWriter, r *http.Request) {
 		NoaCompaction *bool `json:"noa_compaction"`
 		// 漏洞 IM 推送的全局项。三者都由投递引擎每轮读一次，改完即时生效，
 		// 不需要重建 agent 或重启。
+		// 产物溯源闸门：off|ask|deny。即时生效（每次工具调用现读）。
+		ProvenanceGate   *string `json:"provenance_gate"`
 		NotifyEnabled    *bool   `json:"notify_enabled"`
 		NotifyBaseURL    *string `json:"notify_public_base_url"`
 		NotifyDigestMins *int    `json:"notify_digest_interval_min"`
@@ -4021,6 +4034,24 @@ func (s *Server) putSettings(w http.ResponseWriter, r *http.Request) {
 			value = checked
 		}
 		req.EgressProbeURL = &value
+	}
+	if req.ProvenanceGate != nil {
+		value := strings.TrimSpace(*req.ProvenanceGate)
+		switch value {
+		case "off", "ask", "deny":
+		default:
+			writeErr(w, 400, "provenance_gate 只能是 off / ask / deny")
+			return
+		}
+		if err := s.m.pg.SetSetting(intercept.SettingProvenanceGate, value); err != nil {
+			writeErr(w, 500, err.Error())
+			return
+		}
+		// Drop the enforcement cache so the next tool call sees the new mode,
+		// not the value it cached a second ago.
+		if s.m.interceptor != nil {
+			s.m.interceptor.InvalidateProvenanceMode()
+		}
 	}
 	if req.ConstraintsInjectPlanner != nil {
 		if err := s.m.pg.SetBool(settingConstraintsInjectPlanner, *req.ConstraintsInjectPlanner); err != nil {
