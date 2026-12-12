@@ -182,6 +182,12 @@ package_binary() {
     chmod +x "$package_root/start.sh"
   fi
   cp -R skills "$package_root/"
+  # 运行时审计钩子随包分发。服务器形态是「单二进制 + 宿主 python」，
+  # 不跑应用镜像，所以钩子不能只活在 Dockerfile 里——运维要能直接从包里取。
+  if [ -f deploy/sitecustomize.py ]; then
+    mkdir -p "$package_root/audit"
+    cp deploy/sitecustomize.py "$package_root/audit/"
+  fi
   cp config.example.json "$package_root/"
   if [ -f README.md ]; then cp README.md "$package_root/"; fi
   (cd "$YUANSHI_PACKAGE_DIR" && zip -q -r -9 "$(basename "$archive")" "$(basename "$package_root")")
